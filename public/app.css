@@ -545,7 +545,8 @@ main > section.block { margin-bottom: 1rem; }
 .catrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
 .catrow:last-child { border-bottom: 0; }
 .catrow.is-new { background: var(--accent-soft); margin: 0 -0.5rem; padding: 0.6rem 0.5rem; border-radius: var(--radius); }
-.catrow__fields { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(0, 2.5fr); gap: 0.5rem; }
+.catrow__fields { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(0, 2.5fr) minmax(6rem, 0.8fr); gap: 0.5rem; }
+.catrow__budget { text-align: right; }
 .catrow__fields .input { min-height: 40px; padding: 0.45rem 0.6rem; }
 .catrow__title { font-weight: 600; }
 .catrow__words { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
@@ -867,6 +868,22 @@ form.block .button--quiet { margin-top: 0.85rem; }
 .lightbox__image.is-zoomed { max-width: none; max-height: none; width: 100%; cursor: zoom-out; }
 .source-text { white-space: pre-wrap; font-family: var(--mono); font-size: 0.85rem; margin: 0; }
 .receipt-link { font-size: 0.8rem; margin-left: 0.35rem; }
+.forecast { margin: 0.3rem 0 0; }
+.tag--warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.budget { margin: 0.7rem 0; }
+.budget__line { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.9rem; }
+.budget__track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 0.3rem 0; }
+.budget__track span { display: block; height: 100%; background: var(--accent); }
+.budget--near .budget__track span { background: var(--warn); }
+.budget--over .budget__track span { background: var(--danger); }
+.budget__note { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.budget--over .budget__note { color: var(--danger); }
+.purchases-stats h3 { margin: 1.2rem 0 0.4rem; font-size: 0.95rem; }
+.purchases-stats .figures th[scope="row"] { font-weight: 500; }
+.purchases-stats__label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.review { white-space: pre-line; }
+.review__points { margin: 0.4rem 0 0; padding-left: 1.2rem; }
+.review__points li { margin: 0.25rem 0; }
 .ai-provider { border: 0; border-top: 1px solid var(--line); padding: 1rem 0 0; margin: 1rem 0 0; }
 .ai-provider legend h2 { margin: 0; font-size: 1rem; }
 

@@ -2,7 +2,7 @@
 
 {% block title %}{{ 'Категории'|trans }} — {{ 'Траты'|trans }}{% endblock %}
 
-{% macro row(c, usage, admin, state) %}
+{% macro row(c, usage, admin, state, limits, base) %}
     {% set error = state.editError[c.id] ?? null %}
     <form class="catrow{{ c.id == state.highlight ? ' is-new' }}" method="post" action="{{ path('web_category_save', {id: c.id}) }}" id="cat{{ c.id }}">
         <div class="catrow__fields">
@@ -12,6 +12,10 @@
             <label class="sr" for="words{{ c.id }}">{{ 'Ключевые слова'|trans }}</label>
             <input id="words{{ c.id }}" class="input catrow__words" name="keywords" placeholder="{{ 'ключевые слова через запятую'|trans }}"
                    value="{{ state.editWords[c.id] ?? c.keywords|join(', ') }}" {{ c.active ? '' : 'disabled' }}>
+            <label class="sr" for="budget{{ c.id }}">{{ 'Лимит в месяц, %currency%'|trans({'%currency%': base.code}) }}</label>
+            <input id="budget{{ c.id }}" class="input num catrow__budget" name="budget" inputmode="decimal" maxlength="20"
+                   placeholder="{{ 'лимит в месяц'|trans }}" title="{{ 'Лимит в месяц, %currency%. Пусто — без лимита.'|trans({'%currency%': base.code}) }}"
+                   value="{{ state.editBudget[c.id] ?? (limits[c.id] is defined ? (limits[c.id] / (10 ** base.exponent))|number_format(base.exponent, '.', '') : '') }}" {{ c.active ? '' : 'disabled' }}>
         </div>
         <div class="catrow__meta">
             <span class="muted num" title="{{ 'Трат в этой категории'|trans }}">{{ usage[c.id] ?? 0 }}</span>
@@ -32,6 +36,7 @@
         editError: editError ?? {},
         editTitle: editTitle ?? {},
         editWords: editWords ?? {},
+        editBudget: editBudget ?? {},
         highlight: highlight ?? 0,
     } %}
     <div class="pagehead">
@@ -61,13 +66,13 @@
 
     <section class="block">
         <div class="block__head"><h2>{{ 'В работе'|trans }}</h2><span class="muted hint">{{ 'справа — сколько трат'|trans }}</span></div>
-        {% for c in active %}{{ _self.row(c, usage, admin, state) }}{% endfor %}
+        {% for c in active %}{{ _self.row(c, usage, admin, state, limits, base) }}{% endfor %}
     </section>
 
     {% if hidden is not empty %}
         <section class="block">
             <div class="block__head"><h2>{{ 'Скрытые'|trans }}</h2><span class="muted hint">{{ 'старые траты в них остались'|trans }}</span></div>
-            {% for c in hidden %}{{ _self.row(c, usage, admin, state) }}{% endfor %}
+            {% for c in hidden %}{{ _self.row(c, usage, admin, state, limits, base) }}{% endfor %}
         </section>
     {% endif %}
 {% endblock %}

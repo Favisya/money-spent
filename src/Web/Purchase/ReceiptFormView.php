@@ -15,6 +15,8 @@ final class ReceiptFormView
 {
     public const int BLANK_ROWS = 3;
 
+    private const array ROW_FIELDS = ['name', 'quantity', 'unit', 'price', 'amount', 'remove', 'product', 'group'];
+
     /**
      * @return array{fields: array<string, string>, rows: list<array<string, string>>}
      */
@@ -64,7 +66,7 @@ final class ReceiptFormView
 
             $rows[] = array_map(
                 static fn (mixed $value): string => is_string($value) ? $value : '',
-                array_intersect_key($item, array_flip(['name', 'quantity', 'unit', 'price', 'amount', 'remove'])),
+                array_intersect_key($item, array_flip(self::ROW_FIELDS)),
             );
 
             if (count($rows) >= ReceiptFormReader::MAX_ROWS) {
@@ -86,6 +88,8 @@ final class ReceiptFormView
             'unit'     => $line->quantity->unit->value,
             'price'    => $line->unitPrice?->toDecimal() ?? '',
             'amount'   => $line->amount->toDecimal(),
+            'product'  => $line->product->name ?? '',
+            'group'    => $line->product?->group->value ?? '',
         ];
     }
 

@@ -20,8 +20,8 @@ services:
         arguments:
             $cbr: '@App\Tests\Support\StaticCbrSource'
 
-    App\Tests\Support\FakeReceiptReader:
-        tags: ['app.receipt_reader']
+    App\Tests\Support\FakeAiClient:
+        tags: ['app.ai_client']
 
-    App\Infrastructure\Ai\ClaudeReceiptReader:
-        alias: App\Tests\Support\FakeReceiptReader
+    App\Infrastructure\Ai\ClaudeApiClient:
+        alias: App\Tests\Support\FakeAiClient

@@ -10,6 +10,7 @@ use App\Application\UserError;
 use App\Domain\Money\Currency;
 use App\Domain\Money\Money;
 use App\Domain\Purchase\Basket;
+use App\Domain\Purchase\Product;
 use App\Domain\Purchase\Quantity;
 use App\Domain\Purchase\ReceiptLine;
 use App\Domain\Purchase\Unit;
@@ -101,7 +102,7 @@ final readonly class ReceiptFormReader
                 $price,
                 $amount,
                 $currency,
-            );
+            )->withProduct(Product::tryOf(self::text($row, 'product'), self::text($row, 'group')));
         }
 
         return $lines;

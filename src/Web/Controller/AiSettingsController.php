@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Web\Controller;
 
-use App\Application\Purchase\AiProvider;
-use App\Application\Purchase\AiSettings;
+use App\Application\Ai\AiProvider;
+use App\Application\Ai\AiSettings;
 use App\Application\UserError;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;

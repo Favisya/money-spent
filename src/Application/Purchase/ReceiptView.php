@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Purchase;
 
+use App\Application\Ai\AiProvider;
 use App\Domain\Split\SplitType;
 use DateTimeImmutable;
 

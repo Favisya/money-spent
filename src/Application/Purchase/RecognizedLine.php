@@ -15,6 +15,8 @@ final readonly class RecognizedLine
         public string $unit,
         public string $unitPrice,
         public string $amount,
+        public string $product = '',
+        public string $group = '',
     ) {
     }
 }

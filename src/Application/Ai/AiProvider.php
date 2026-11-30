@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Application\Purchase;
+namespace App\Application\Ai;
 
 /**
  * Who reads receipts: a model over its API with a key, or a command-line tool on this Mac signed in to a subscription.

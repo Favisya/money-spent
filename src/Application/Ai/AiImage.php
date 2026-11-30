@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Application\Purchase;
+namespace App\Application\Ai;
 
 use App\Application\UserError;
 use finfo;
@@ -10,7 +10,7 @@ use finfo;
 /**
  * An uploaded receipt photo whose type is detected from its bytes, never from the client's claim.
  */
-final readonly class ReceiptImage
+final readonly class AiImage
 {
     public const int MAX_BYTES = 10_485_760;
 

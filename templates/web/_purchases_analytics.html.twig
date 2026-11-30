@@ -1,0 +1,127 @@
+{# Purchases from saved receipts: what is bought, how often, groups, prices, delivery and shops. #}
+{% set pa = purchases %}
+{% set labelQuery = app.request.query.all|filter((v, k) => k != 'ok') %}
+<section class="block purchases-stats" id="purchases">
+    <div class="block__head">
+        <h2>{{ 'Покупки по чекам'|trans }}</h2>
+        {% if not pa.isEmpty %}<span class="muted hint">{{ 'чеков: %count%, на %total%'|trans({'%count%': pa.receipts, '%total%': pa.totalBaseMinor|shown}) }}</span>{% endif %}
+    </div>
+
+    {% if aiError %}<p class="error" role="alert">{{ aiError|message }}</p>{% endif %}
+    {% if pa.unlabelled > 0 %}
+        <form class="notice notice--warn purchases-stats__label" method="post" action="{{ path('web_analytics_label', labelQuery) }}" data-busy>
+            <span>{{ 'Позиций без товара и группы: %count%. Они считаются по своему названию и не попадают в группы и цены.'|trans({'%count%': pa.unlabelled}) }}</span>
+            <button class="button button--quiet" type="submit" data-busy-text="{{ 'ИИ размечает… до двух минут'|trans }}">{{ 'Разметить ИИ'|trans }}</button>
+        </form>
+    {% endif %}
+
+    {% if pa.isEmpty %}
+        <p class="hint">{{ 'За этот период сохранённых чеков нет. Разобранные на странице «Покупки» чеки появятся здесь.'|trans }}</p>
+    {% else %}
+        <div class="grid2">
+            <div>
+                <h3>{{ 'Что берём чаще всего'|trans }}</h3>
+                <table class="figures">
+                    <thead><tr><th></th><th class="r">{{ 'раз'|trans }}</th><th class="r">{{ 'как часто'|trans }}</th><th class="r">{{ 'в неделю'|trans }}</th><th class="r">{{ 'всего'|trans }}</th></tr></thead>
+                    <tbody>
+                    {% for s in pa.products %}
+                        <tr>
+                            <th scope="row">{{ s.name }}</th>
+                            <td class="r num muted">{{ s.purchases }}</td>
+                            <td class="r num muted">{{ s.everyDays ? 'раз в %days% дн.'|trans({'%days%': s.everyDays}) : '—' }}</td>
+                            <td class="r num">{{ s.weeklyBaseMinor|shown_number }}</td>
+                            <td class="r num">{{ s.totalBaseMinor|shown_number }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div>
+                <h3>{{ 'На что уходят продукты'|trans }}</h3>
+                <table class="bars">
+                    <tbody>
+                    {% for g in pa.groups %}
+                        <tr>
+                            <th scope="row" class="bars__label">{{ g.group ? g.group.title|trans : 'Без группы'|trans }}</th>
+                            <td class="bars__track"><span class="bars__fill" style="width: {{ pa.share(g.totalBaseMinor) }}%"></span></td>
+                            <td class="r num bars__value">{{ g.totalBaseMinor|shown_number }} <span class="muted">{{ pa.share(g.totalBaseMinor) }}%</span></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <h3>{{ 'Слишком часто'|trans }}</h3>
+        {% if not pa.comparable %}
+            <p class="hint">{{ 'Сравнить пока не с чем: за такой же срок до этого меньше трёх сохранённых чеков.'|trans }}</p>
+        {% elseif pa.growing is empty %}
+            <p class="hint">{{ 'Ничего не выросло заметно по сравнению с таким же сроком до этого.'|trans }}</p>
+        {% else %}
+            <table class="figures">
+                <thead><tr><th></th><th class="r">{{ 'раз сейчас'|trans }}</th><th class="r">{{ 'раз до этого'|trans }}</th><th class="r">{{ 'больше на'|trans }}</th></tr></thead>
+                <tbody>
+                {% for g in pa.growing %}
+                    <tr>
+                        <th scope="row">{{ g.group.title|trans }}</th>
+                        <td class="r num">{{ g.purchases }}</td>
+                        <td class="r num muted">{{ g.previousPurchases }}</td>
+                        <td class="r num warn">+{{ g.growthBaseMinor|shown_number }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+
+        <div class="grid2">
+            <div>
+                <h3>{{ 'Цены'|trans }}</h3>
+                {% if pa.prices is empty %}
+                    <p class="hint">{{ 'Цены появятся, когда один и тот же товар куплен хотя бы дважды.'|trans }}</p>
+                {% else %}
+                    <table class="figures">
+                        <thead><tr><th></th><th class="r">{{ 'было'|trans }}</th><th class="r">{{ 'стало'|trans }}</th><th class="r"></th><th>{{ 'дешевле всего'|trans }}</th></tr></thead>
+                        <tbody>
+                        {% for pr in pa.prices %}
+                            <tr>
+                                <th scope="row">{{ pr.product }} <span class="muted">/ {{ {'pcs': 'шт', 'kg': 'кг', 'l': 'л'}[pr.unit.value]|trans }}</span></th>
+                                <td class="r num muted">{{ pr.firstBaseMinor|shown_number }}</td>
+                                <td class="r num">{{ pr.lastBaseMinor|shown_number }}</td>
+                                <td class="r num {{ pr.changePercent > 0 ? 'warn' : 'muted' }}">{{ pr.changePercent > 0 ? '+' }}{{ pr.changePercent }}%</td>
+                                <td>{{ pr.cheapestStore ?? '—' }} <span class="num muted">{{ pr.cheapestBaseMinor|shown_number }}</span></td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                {% endif %}
+            </div>
+            <div>
+                <h3>{{ 'Магазины'|trans }}</h3>
+                {% if pa.stores is empty %}
+                    <p class="hint">{{ 'В чеках не указан магазин.'|trans }}</p>
+                {% else %}
+                    <table class="figures">
+                        <thead><tr><th></th><th class="r">{{ 'чеков'|trans }}</th><th class="r">{{ 'как часто'|trans }}</th><th class="r">{{ 'средний чек'|trans }}</th></tr></thead>
+                        <tbody>
+                        {% for st in pa.stores %}
+                            <tr>
+                                <th scope="row">{{ st.name }}</th>
+                                <td class="r num muted">{{ st.receipts }}</td>
+                                <td class="r num muted">{{ st.everyDays ? 'раз в %days% дн.'|trans({'%days%': st.everyDays}) : '—' }}</td>
+                                <td class="r num">{{ st.averageBaseMinor|shown_number }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                {% endif %}
+
+                <h3>{{ 'Доставка'|trans }}</h3>
+                {% if pa.delivery.orders == 0 %}
+                    <p class="hint">{{ 'Заказов с платной доставкой за период нет.'|trans }}</p>
+                {% else %}
+                    <p>{{ 'На доставку и сервисные сборы ушло %total% за %count% заказов — %share%% от их суммы.'|trans({'%total%': pa.delivery.totalBaseMinor|shown, '%count%': pa.delivery.orders, '%share%': pa.delivery.sharePercent}) }}</p>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+</section>

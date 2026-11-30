@@ -9,8 +9,8 @@ use App\Domain\Money\Money;
 use InvalidArgumentException;
 
 /**
- * One position of a receipt: what, how much, the price per unit and the line amount.
- * A negative amount is a discount line.
+ * One position of a receipt: what, how much, the price per unit and the line amount, and the product it is when
+ * known. A negative amount is a discount line.
  */
 final readonly class ReceiptLine
 {
@@ -23,6 +23,7 @@ final readonly class ReceiptLine
         public Quantity $quantity,
         public ?Money $unitPrice,
         public Money $amount,
+        public ?Product $product = null,
     ) {
         $name = trim((string) preg_replace('/\s+/u', ' ', $name));
 
@@ -47,5 +48,10 @@ final readonly class ReceiptLine
         }
 
         return new self($name, $quantity, $unitPrice, $amount ?? $unitPrice->multiply($quantity->value));
+    }
+
+    public function withProduct(?Product $product): self
+    {
+        return new self($this->name, $this->quantity, $this->unitPrice, $this->amount, $product);
     }
 }

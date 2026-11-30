@@ -46,6 +46,26 @@ enum Unit: string
         return self::ALIASES[$key] ?? null;
     }
 
+    /**
+     * The unit prices are compared in: kilograms for grams, litres for millilitres.
+     */
+    public function base(): self
+    {
+        return match ($this) {
+            self::Gram       => self::Kilogram,
+            self::Milliliter => self::Liter,
+            default          => $this,
+        };
+    }
+
+    /**
+     * How many of this unit make one base unit.
+     */
+    public function perBase(): int
+    {
+        return $this === self::Gram || $this === self::Milliliter ? 1000 : 1;
+    }
+
     public function isWeighed(): bool
     {
         return $this !== self::Piece;

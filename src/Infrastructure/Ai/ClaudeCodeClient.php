@@ -4,21 +4,19 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Ai;
 
-use App\Application\Purchase\AiCredentials;
-use App\Application\Purchase\AiProvider;
-use App\Application\Purchase\ReadingContext;
-use App\Application\Purchase\ReceiptInput;
-use App\Application\Purchase\ReceiptReader;
-use App\Application\Purchase\RecognizedReceipt;
+use App\Application\Ai\AiClient;
+use App\Application\Ai\AiCredentials;
+use App\Application\Ai\AiProvider;
+use App\Application\Ai\AiRequest;
 use App\Application\UserError;
 use JsonException;
 use Psr\Log\LoggerInterface;
 
 /**
  * Claude Code signed in to a Claude subscription, run headless: no tools, no MCP servers, no user settings or
- * hooks, and a structured answer against ReceiptPrompt::schema(). The photo goes in on stdin, never as a file.
+ * hooks, and a structured answer against the request's schema. Photos go in on stdin, never as files.
  */
-final readonly class ClaudeCodeReceiptReader implements ReceiptReader
+final readonly class ClaudeCodeClient implements AiClient
 {
     private const int DEPTH = 32;
 
@@ -33,15 +31,15 @@ final readonly class ClaudeCodeReceiptReader implements ReceiptReader
         return AiProvider::ClaudeCode;
     }
 
-    public function read(ReceiptInput $input, ReadingContext $context, AiCredentials $credentials): RecognizedReceipt
+    public function ask(AiRequest $request, AiCredentials $credentials): array
     {
         $arguments = [
             '--print',
             '--input-format', 'stream-json',
             '--output-format', 'stream-json',
             '--verbose',
-            '--json-schema', json_encode(ReceiptPrompt::schema(), JSON_THROW_ON_ERROR),
-            '--system-prompt', ReceiptPrompt::instructions($context),
+            '--json-schema', json_encode($request->schema, JSON_THROW_ON_ERROR),
+            '--system-prompt', $request->instructions,
             '--tools', '',
             '--strict-mcp-config',
             '--setting-sources', 'project',
@@ -55,17 +53,17 @@ final readonly class ClaudeCodeReceiptReader implements ReceiptReader
 
         $tool   = (string) $this->provider()->tool();
         $output = $this->cli->inScratchDir(
-            fn (string $dir): string => $this->cli->run($tool, $arguments, $dir, $this->message($input)),
+            fn (string $dir): string => $this->cli->run($tool, $arguments, $dir, $this->message($request)),
         );
 
         return $this->answer($output);
     }
 
-    private function message(ReceiptInput $input): string
+    private function message(AiRequest $request): string
     {
         $content = [];
 
-        foreach ($input->images as $image) {
+        foreach ($request->images as $image) {
             $content[] = [
                 'type'   => 'image',
                 'source' => [
@@ -76,7 +74,7 @@ final readonly class ClaudeCodeReceiptReader implements ReceiptReader
             ];
         }
 
-        $content[] = ['type' => 'text', 'text' => ReceiptPrompt::request($input)];
+        $content[] = ['type' => 'text', 'text' => $request->text];
 
         return json_encode(
             ['type' => 'user', 'message' => ['role' => 'user', 'content' => $content]],
@@ -84,7 +82,10 @@ final readonly class ClaudeCodeReceiptReader implements ReceiptReader
         ) . "\n";
     }
 
-    private function answer(string $output): RecognizedReceipt
+    /**
+     * @return array<mixed>
+     */
+    private function answer(string $output): array
     {
         foreach (array_reverse(explode("\n", trim($output))) as $line) {
             $event = $this->decode($line);
@@ -96,15 +97,15 @@ final readonly class ClaudeCodeReceiptReader implements ReceiptReader
             $structured = $event['structured_output'] ?? null;
 
             if (($event['is_error'] ?? true) !== false || !is_array($structured)) {
-                $this->logger->error('Claude Code did not read the receipt', [
+                $this->logger->error('Claude Code did not answer', [
                     'subtype' => $event['subtype'] ?? null,
                     'result'  => is_string($event['result'] ?? null) ? mb_substr($event['result'], 0, 500) : null,
                 ]);
 
-                throw new UserError('Claude Code не смог прочитать чек — попробуй ещё раз.');
+                throw new UserError('Claude Code не смог ответить — попробуй ещё раз.');
             }
 
-            return RecognizedReceipt::fromArray($structured);
+            return $structured;
         }
 
         throw new UserError('ИИ ответил не по формату — попробуй ещё раз.');

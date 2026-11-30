@@ -151,4 +151,27 @@
             </div>
         {% endif %}
     </section>
+
+    {% if candidates is not empty %}
+        <section class="block" id="candidates">
+            <div class="block__head"><h2>{{ 'Похоже на регулярные'|trans }}</h2><span class="muted num">{{ candidates|length }}</span></div>
+            <p class="hint">{{ 'Эти траты повторяются каждый месяц примерно на ту же сумму и в тот же день, но вписываются вручную. Сделай их регулярными — дальше они запишутся сами.'|trans }}</p>
+            <table class="ledger">
+                <tbody>
+                {% for c in candidates %}
+                    <tr>
+                        <td>{{ titles[c.latest.categoryId] is defined ? titles[c.latest.categoryId]|trans : '—' }}{% if c.latest.note %} <span class="note">{{ c.latest.note }}</span>{% endif %}</td>
+                        <td class="muted">{{ 'около %day%-го, месяцев подряд: %months%'|trans({'%day%': c.dayOfMonth, '%months%': c.months}) }}</td>
+                        <td class="r num">{{ c.latest.amount|money }}</td>
+                        <td class="r">
+                            <form method="post" action="{{ path('web_expense_recurring', {id: c.latest.id}) }}" class="inline">
+                                <button class="button button--quiet" type="submit">{{ 'Сделать регулярной'|trans }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    {% endif %}
 {% endblock %}

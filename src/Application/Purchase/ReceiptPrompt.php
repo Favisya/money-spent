@@ -2,22 +2,34 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\Ai;
+namespace App\Application\Purchase;
 
-use App\Application\Purchase\ReadingContext;
-use App\Application\Purchase\ReceiptInput;
+use App\Application\Ai\AiLanguage;
+use App\Application\Ai\AiRequest;
 use App\Domain\Purchase\Unit;
 
 /**
- * The instructions and the answer schema shared by every receipt reader, so all models are asked the same way.
+ * The instructions and the answer schema for reading a receipt, the same for every model.
  */
 final class ReceiptPrompt
 {
-    private const array LANGUAGES = ['ru' => 'Russian', 'en' => 'English'];
+    public const string NAME = 'receipt';
+
+    public static function request(ReceiptInput $input, ReadingContext $context): AiRequest
+    {
+        return new AiRequest(
+            self::NAME,
+            self::instructions($context),
+            self::question($input),
+            self::schema(),
+            $input->images,
+        );
+    }
 
     public static function instructions(ReadingContext $context): string
     {
-        $language = self::LANGUAGES[$context->language] ?? self::LANGUAGES['ru'];
+        $language = AiLanguage::name($context->language);
+        $products = ProductPrompt::rules($language);
 
         return <<<TEXT
             You read shop receipts (photos), screenshots of orders from delivery apps (Yandex Lavka, Yandex Eda,
@@ -37,11 +49,14 @@ final class ReceiptPrompt
               for decimals, a minus sign for discounts, no thousand separators, no currency signs. Use "" when the
               value is not there.
             - A discount is its own item with a negative amount and an empty unit_price.
+            {$products}
             - delivery: what the order charges on top of the goods (delivery, courier, service or packaging fee, tip),
               summed into one amount, "" when there is none. These charges are never items. A free delivery is "".
             - In an app screenshot take the price actually charged, not a crossed-out old price, and the count shown
-              next to the item (×2, 2 pcs) as its quantity. store: the shop or the app name as it is written there.
-            - store: the shop name when visible. date: the purchase date as YYYY-MM-DD when printed, otherwise "".
+              next to the item (×2, 2 pcs) as its quantity.
+            - store: the shop or the app name in Latin letters as on its sign or logo, the same for every receipt of
+              that shop: "Yerevan City", "SAS", "Yandex Lavka"; "" when not visible.
+              date: the purchase date as YYYY-MM-DD when printed, otherwise "".
               currency: the ISO 4217 code (Armenian dram is AMD, rouble RUB, euro EUR), "" when unclear.
               total: the amount to pay printed on the receipt or shown in the app, delivery included, "" when there
               is none.
@@ -54,7 +69,7 @@ final class ReceiptPrompt
             TEXT;
     }
 
-    public static function request(ReceiptInput $input): string
+    public static function question(ReceiptInput $input): string
     {
         $count = count($input->images);
 
@@ -95,8 +110,16 @@ final class ReceiptPrompt
                     'items' => [
                         'type'                 => 'object',
                         'additionalProperties' => false,
-                        'required'             => ['name', 'quantity', 'unit', 'unit_price', 'amount'],
-                        'properties'           => [
+                        'required'             => [
+                            'name',
+                            'quantity',
+                            'unit',
+                            'unit_price',
+                            'amount',
+                            'product',
+                            'group',
+                        ],
+                        'properties' => [
                             'name'     => $text,
                             'quantity' => $text,
                             'unit'     => [
@@ -105,6 +128,7 @@ final class ReceiptPrompt
                             ],
                             'unit_price' => $text,
                             'amount'     => $text,
+                            ...ProductPrompt::properties(),
                         ],
                     ],
                 ],

@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Ai;
 
-use App\Application\Purchase\AiCredentials;
-use App\Application\Purchase\AiProvider;
-use App\Application\Purchase\ReadingContext;
-use App\Application\Purchase\ReceiptInput;
-use App\Application\Purchase\ReceiptReader;
-use App\Application\Purchase\RecognizedReceipt;
+use App\Application\Ai\AiClient;
+use App\Application\Ai\AiCredentials;
+use App\Application\Ai\AiProvider;
+use App\Application\Ai\AiRequest;
 use App\Application\UserError;
 use OpenAI;
 use OpenAI\Exceptions\ErrorException;
@@ -23,7 +21,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 /**
  * GPT through openai-php/client: the Responses API with a strict JSON schema answer.
  */
-final readonly class OpenAiReceiptReader implements ReceiptReader
+final readonly class OpenAiClient implements AiClient
 {
     private const int MAX_OUTPUT_TOKENS = 16000;
     private const array AUTH_STATUSES   = [401, 403];
@@ -41,7 +39,7 @@ final readonly class OpenAiReceiptReader implements ReceiptReader
         return AiProvider::OpenAi;
     }
 
-    public function read(ReceiptInput $input, ReadingContext $context, AiCredentials $credentials): RecognizedReceipt
+    public function ask(AiRequest $request, AiCredentials $credentials): array
     {
         $client = OpenAI::factory()
             ->withApiKey($credentials->apiKey)
@@ -51,13 +49,13 @@ final readonly class OpenAiReceiptReader implements ReceiptReader
         try {
             $response = $client->responses()->create([
                 'model'        => $credentials->model,
-                'instructions' => ReceiptPrompt::instructions($context),
-                'input'        => [['role' => 'user', 'content' => $this->content($input)]],
+                'instructions' => $request->instructions,
+                'input'        => [['role' => 'user', 'content' => $this->content($request)]],
                 'text'         => [
                     'format' => [
                         'type'   => 'json_schema',
-                        'name'   => 'receipt',
-                        'schema' => ReceiptPrompt::schema(),
+                        'name'   => $request->name,
+                        'schema' => $request->schema,
                         'strict' => true,
                     ],
                 ],
@@ -76,7 +74,7 @@ final readonly class OpenAiReceiptReader implements ReceiptReader
         }
 
         if ($response->status !== 'completed') {
-            throw new UserError('Чек слишком длинный — сфотографируй его частями.');
+            throw new UserError('Ответ ИИ не поместился — попробуй по частям.');
         }
 
         return AnswerJson::decode((string) $response->outputText);
@@ -107,11 +105,11 @@ final readonly class OpenAiReceiptReader implements ReceiptReader
     /**
      * @return list<array<string, string>>
      */
-    private function content(ReceiptInput $input): array
+    private function content(AiRequest $request): array
     {
-        $content = [['type' => 'input_text', 'text' => ReceiptPrompt::request($input)]];
+        $content = [['type' => 'input_text', 'text' => $request->text]];
 
-        foreach ($input->images as $image) {
+        foreach ($request->images as $image) {
             $content[] = [
                 'type'      => 'input_image',
                 'image_url' => sprintf('data:%s;base64,%s', $image->mediaType, base64_encode($image->bytes)),

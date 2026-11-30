@@ -6,9 +6,9 @@ namespace App\Tests\Integration;
 
 use App\Application\Purchase\ReceiptInput;
 use App\Infrastructure\Persistence\ParticipantRepository;
-use App\Tests\Support\FakeReceiptReader;
+use App\Tests\Support\FakeAiClient;
 use App\Tests\Support\WebRequests;
-use App\Tests\Unit\Infrastructure\Ai\ReceiptReadersTest;
+use App\Tests\Unit\Infrastructure\Ai\ApiClientsTest;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -27,7 +27,7 @@ final class PurchaseFlowTest extends KernelTestCase
 
     private KernelInterface $app;
     private Connection $db;
-    private FakeReceiptReader $reader;
+    private FakeAiClient $reader;
     private int $anna;
     private int $boris;
 
@@ -35,8 +35,8 @@ final class PurchaseFlowTest extends KernelTestCase
     {
         $this->app = self::bootKernel();
         $this->db  = self::getContainer()->get(Connection::class);
-        $reader    = self::getContainer()->get(FakeReceiptReader::class);
-        self::assertInstanceOf(FakeReceiptReader::class, $reader);
+        $reader    = self::getContainer()->get(FakeAiClient::class);
+        self::assertInstanceOf(FakeAiClient::class, $reader);
         $this->reader = $reader;
 
         $this->db->executeStatement(
@@ -59,7 +59,7 @@ final class PurchaseFlowTest extends KernelTestCase
         $response = $this->post('/purchases/recognize', ['text' => 'хлеб 450']);
         self::assertSame(422, $response->getStatusCode());
         self::assertStringContainsString('Сначала добавь API-ключ', (string) $response->getContent());
-        self::assertNull($this->reader->lastInput);
+        self::assertNull($this->reader->lastRequest());
     }
 
     public function testKeyIsStoredEncryptedAndOnlyItsEndIsShown(): void
@@ -115,7 +115,10 @@ final class PurchaseFlowTest extends KernelTestCase
         $recognized = $this->post('/purchases/recognize', ['text' => "молоко 2 шт 1200\nяблоки 1,5 кг"]);
         self::assertSame(302, $recognized->getStatusCode());
         self::assertSame('/purchases/1?ok=recognized', $recognized->headers->get('Location'));
-        self::assertSame("молоко 2 шт 1200\nяблоки 1,5 кг", $this->reader->lastInput?->text);
+        self::assertStringContainsString(
+            "молоко 2 шт 1200\nяблоки 1,5 кг",
+            (string) $this->reader->lastRequest()?->text,
+        );
         self::assertNotNull($this->reader->lastCredentials);
         self::assertSame(self::KEY, $this->reader->lastCredentials->apiKey);
         self::assertSame('claude-opus-5-5', $this->reader->lastCredentials->model);
@@ -251,12 +254,12 @@ final class PurchaseFlowTest extends KernelTestCase
     public function testPhotoIsUploadedReadAndServedBack(): void
     {
         $this->configure();
-        $png  = (string) base64_decode(ReceiptReadersTest::PNG, true);
+        $png  = (string) base64_decode(ApiClientsTest::PNG, true);
         $file = $this->file($png, 'receipt.png');
 
         $response = $this->upload('/purchases/recognize', ['text' => ''], ['photos' => [$file]]);
         self::assertSame('/purchases/1?ok=recognized', $response->headers->get('Location'));
-        self::assertSame('image/png', $this->reader->lastInput?->images[0]->mediaType);
+        self::assertSame('image/png', $this->reader->lastRequest()?->images[0]->mediaType);
 
         $image = $this->get('/purchases/1/image/0');
         self::assertSame($png, $image->getContent());
@@ -277,7 +280,7 @@ final class PurchaseFlowTest extends KernelTestCase
     public function testSeveralScreenshotsMakeOneReceipt(): void
     {
         $this->configure();
-        $png = (string) base64_decode(ReceiptReadersTest::PNG, true);
+        $png = (string) base64_decode(ApiClientsTest::PNG, true);
 
         $response = $this->upload('/purchases/recognize', [], ['photos' => [
             $this->file($png, 'order-1.png'),
@@ -285,7 +288,7 @@ final class PurchaseFlowTest extends KernelTestCase
             $this->file($png, 'order-3.png'),
         ]]);
         self::assertSame('/purchases/1?ok=recognized', $response->headers->get('Location'));
-        self::assertCount(3, $this->reader->lastInput->images ?? []);
+        self::assertCount(3, $this->reader->lastRequest()->images ?? []);
         self::assertSame(3, (int) $this->db->fetchOne('SELECT COUNT(*) FROM receipt_image WHERE receipt_id = 1'));
 
         $page = (string) $this->get('/purchases/1')->getContent();
@@ -318,7 +321,7 @@ final class PurchaseFlowTest extends KernelTestCase
         ]);
 
         self::assertSame(1850, (int) $this->db->fetchOne('SELECT amount_minor FROM expense WHERE deleted_at IS NULL'));
-        self::assertNull($this->reader->lastInput);
+        self::assertNull($this->reader->lastRequest());
     }
 
     public function testReceiptPagesAreInEnglish(): void

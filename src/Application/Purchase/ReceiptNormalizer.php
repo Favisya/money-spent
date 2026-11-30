@@ -7,6 +7,7 @@ namespace App\Application\Purchase;
 use App\Domain\Money\Currency;
 use App\Domain\Money\Money;
 use App\Domain\Purchase\Basket;
+use App\Domain\Purchase\Product;
 use App\Domain\Purchase\Quantity;
 use App\Domain\Purchase\ReceiptLine;
 use App\Domain\Purchase\Unit;
@@ -61,7 +62,8 @@ final class ReceiptNormalizer
             $amount = Money::zero($currency);
         }
 
-        return ReceiptLine::of($line->name, $this->quantity($line), $unitPrice, $amount);
+        return ReceiptLine::of($line->name, $this->quantity($line), $unitPrice, $amount)
+            ->withProduct(Product::tryOf($line->product, $line->group));
     }
 
     private function quantity(RecognizedLine $line): Quantity

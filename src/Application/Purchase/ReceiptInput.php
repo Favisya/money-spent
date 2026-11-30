@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Purchase;
 
+use App\Application\Ai\AiImage;
 use App\Application\UserError;
 
 /**
@@ -16,7 +17,7 @@ final readonly class ReceiptInput
     public const int TOTAL_BYTES = 31_457_280;
 
     /**
-     * @param list<ReceiptImage> $images
+     * @param list<AiImage> $images
      */
     private function __construct(
         public array $images,
@@ -25,7 +26,7 @@ final readonly class ReceiptInput
     }
 
     /**
-     * @param list<ReceiptImage> $images in the order they were taken
+     * @param list<AiImage> $images in the order they were taken
      */
     public static function photos(array $images): self
     {
@@ -37,7 +38,7 @@ final readonly class ReceiptInput
             throw new UserError('За раз — до %max% фото.', ['%max%' => self::MAX_IMAGES]);
         }
 
-        $bytes = array_sum(array_map(static fn (ReceiptImage $image): int => strlen($image->bytes), $images));
+        $bytes = array_sum(array_map(static fn (AiImage $image): int => strlen($image->bytes), $images));
 
         if ($bytes > self::TOTAL_BYTES) {
             throw new UserError('Фото вместе больше %max% МБ — отправь их частями.', [

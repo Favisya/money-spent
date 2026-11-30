@@ -227,6 +227,41 @@ final readonly class ExpenseRepository
     }
 
     /**
+     * @return array<int, int> category id => spent in the base currency, expenses without a rate left out
+     */
+    public function baseTotalsByCategory(DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        $query = $this->connection->createQueryBuilder()
+            ->select('e.category_id', 'SUM(e.amount_base_minor) AS total')
+            ->from('expense', 'e')
+            ->where('e.deleted_at IS NULL')
+            ->andWhere('e.amount_base_minor IS NOT NULL')
+            ->groupBy('e.category_id');
+
+        $totals = [];
+
+        foreach ($this->inPeriod($query, $from, $to)->executeQuery()->fetchAllAssociative() as $row) {
+            $totals[Row::int($row, 'category_id')] = Row::int($row, 'total');
+        }
+
+        return $totals;
+    }
+
+    /**
+     * What the recurring expenses booked in the period cost in the base currency.
+     */
+    public function recurringBaseTotal(DateTimeImmutable $from, DateTimeImmutable $to): int
+    {
+        $query = $this->connection->createQueryBuilder()
+            ->select('COALESCE(SUM(e.amount_base_minor), 0)')
+            ->from('expense', 'e')
+            ->where('e.deleted_at IS NULL')
+            ->andWhere('e.recurring_id IS NOT NULL');
+
+        return (int) $this->inPeriod($query, $from, $to)->executeQuery()->fetchOne();
+    }
+
+    /**
      * Removes a soft-deleted row with this uuid for good, so the same source line can be recorded again.
      */
     public function purgeDeletedByUuid(string $uuid): void
@@ -273,13 +308,26 @@ final readonly class ExpenseRepository
     }
 
     /**
-     * Active expenses of the period, including those still waiting for an exchange rate.
-     *
      * @return list<SpendingRow>
      */
     public function spendingRows(DateTimeImmutable $from, DateTimeImmutable $to): array
     {
-        $query = $this->connection->createQueryBuilder()
+        return $this->spending($this->inPeriod($this->spendingQuery(), $from, $to));
+    }
+
+    /**
+     * Expenses not booked by a recurring rule, for spotting what repeats without one.
+     *
+     * @return list<SpendingRow>
+     */
+    public function oneOffRows(DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        return $this->spending($this->inPeriod($this->spendingQuery(), $from, $to)->andWhere('e.recurring_id IS NULL'));
+    }
+
+    private function spendingQuery(): QueryBuilder
+    {
+        return $this->connection->createQueryBuilder()
             ->select(
                 'e.id',
                 'e.payer_id',
@@ -295,7 +343,13 @@ final readonly class ExpenseRepository
             ->where('e.deleted_at IS NULL')
             ->orderBy('e.spent_at')
             ->addOrderBy('e.id');
+    }
 
+    /**
+     * @return list<SpendingRow>
+     */
+    private function spending(QueryBuilder $query): array
+    {
         return array_map(
             fn (array $row): SpendingRow => new SpendingRow(
                 Row::int($row, 'id'),
@@ -310,7 +364,7 @@ final readonly class ExpenseRepository
                 Row::nullableInt($row, 'amount_base_minor'),
                 Row::nullableString($row, 'note'),
             ),
-            $this->inPeriod($query, $from, $to)->executeQuery()->fetchAllAssociative(),
+            $query->executeQuery()->fetchAllAssociative(),
         );
     }
 

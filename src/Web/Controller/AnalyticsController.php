@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Web\Controller;
 
+use App\Application\Ai\Assistant;
 use App\Application\Analytics\AnalysisPeriod;
 use App\Application\Analytics\AnalyticsService;
+use App\Application\Analytics\Purchase\PurchaseAnalytics;
+use App\Application\Analytics\Review\MonthReviewer;
 use App\Application\Clock\LocalCalendar;
+use App\Application\Purchase\ProductLabeler;
 use App\Application\Report\MonthPeriod;
 use App\Application\UserError;
 use App\Infrastructure\Persistence\ParticipantRepository;
@@ -20,12 +24,22 @@ final class AnalyticsController extends AbstractController
 {
     private const int DEFAULT_MONTHS  = 12;
     private const array PRESET_MONTHS = [1, 3, 6, 12];
+    private const int AI_SECONDS      = 170;
+    private const array NOTICES       = [
+        'labelled'         => 'Позиции размечены: товары и группы учтены в аналитике.',
+        'nothing_labelled' => 'Размечать нечего: ИИ не вернул ни одной позиции.',
+        'reviewed'         => 'Разбор месяца готов.',
+    ];
 
     public function __construct(
         private readonly AnalyticsService $analytics,
         private readonly AnalyticsViewBuilder $views,
         private readonly LocalCalendar $calendar,
         private readonly ParticipantRepository $participants,
+        private readonly PurchaseAnalytics $purchases,
+        private readonly ProductLabeler $labeler,
+        private readonly MonthReviewer $reviewer,
+        private readonly Assistant $assistant,
     ) {
     }
 
@@ -36,6 +50,57 @@ final class AnalyticsController extends AbstractController
             return $this->redirectToRoute('web_participants');
         }
 
+        return $this->page($request, ['notice' => self::NOTICES[$request->query->getString('ok')] ?? null]);
+    }
+
+    /**
+     * Positions saved before products were labelled get their product and group from the model.
+     */
+    #[Route('/analytics/purchases/label', name: 'web_analytics_label', methods: ['POST'])]
+    public function label(Request $request): Response
+    {
+        set_time_limit(self::AI_SECONDS);
+
+        try {
+            $labelled = $this->labeler->label($request->getLocale());
+        } catch (UserError $exception) {
+            return $this->page($request, ['aiError' => $exception], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->redirectToRoute('web_analytics', [
+            ...$request->query->all(),
+            'ok'        => $labelled > 0 ? 'labelled' : 'nothing_labelled',
+            '_fragment' => 'purchases',
+        ]);
+    }
+
+    /**
+     * A short review of a month written by the chosen model, kept until it is asked for again.
+     */
+    #[Route('/analytics/review', name: 'web_analytics_review', methods: ['POST'])]
+    public function review(Request $request): Response
+    {
+        set_time_limit(self::AI_SECONDS);
+
+        try {
+            $month = MonthPeriod::fromArgument($request->request->getString('month'), $this->calendar->today());
+            $this->reviewer->review($month, $request->getLocale());
+        } catch (UserError $exception) {
+            return $this->page($request, ['reviewError' => $exception], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->redirectToRoute('web_analytics', [
+            ...$request->query->all(),
+            'ok'        => 'reviewed',
+            '_fragment' => 'review',
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $state
+     */
+    private function page(Request $request, array $state, int $status = Response::HTTP_OK): Response
+    {
         $error = null;
 
         try {
@@ -48,11 +113,18 @@ final class AnalyticsController extends AbstractController
         $who = $request->query->getString('who');
 
         return $this->render('web/analytics.html.twig', [
-            'view'   => $this->views->build($this->analytics->analyze($period, $who === '' ? null : $who)),
-            'months' => $request->query->getInt('n'),
-            'all'    => $request->query->getBoolean('all'),
-            'error'  => $error,
-        ]);
+            'view'        => $this->views->build($this->analytics->analyze($period, $who === '' ? null : $who)),
+            'purchases'   => $this->purchases->analyze($period),
+            'review'      => $this->reviewer->latest($period->to, $request->getLocale()),
+            'aiReady'     => $this->assistant->isReady(),
+            'months'      => $request->query->getInt('n'),
+            'all'         => $request->query->getBoolean('all'),
+            'error'       => $error,
+            'notice'      => null,
+            'aiError'     => null,
+            'reviewError' => null,
+            ...$state,
+        ], new Response(status: $status));
     }
 
     private function period(Request $request): AnalysisPeriod

@@ -11,6 +11,7 @@ use App\Application\Rates\PendingRateBackfill;
 use App\Application\Recurring\RecurringChange;
 use App\Application\Recurring\RecurringEditor;
 use App\Application\Recurring\RecurringExpenses;
+use App\Application\Recurring\RecurringFinder;
 use App\Application\UserError;
 use App\Domain\Parsing\ExpenseParseException;
 use App\Domain\Split\SplitType;
@@ -43,6 +44,7 @@ final class RecurringController extends AbstractController
         private readonly ParseErrorMessages $parseErrors,
         private readonly LocalCalendar $calendar,
         private readonly PendingRateBackfill $rates,
+        private readonly RecurringFinder $finder,
     ) {
     }
 
@@ -176,6 +178,20 @@ final class RecurringController extends AbstractController
     }
 
     /**
+     * @return array<int, string> category id => title, hidden categories included
+     */
+    private function categoryTitles(): array
+    {
+        $titles = [];
+
+        foreach ($this->categories->findAll() as $category) {
+            $titles[$category->id] = $category->title;
+        }
+
+        return $titles;
+    }
+
+    /**
      * @param array<string, mixed> $state
      */
     private function page(Request $request, array $state, int $status = Response::HTTP_OK): Response
@@ -184,6 +200,8 @@ final class RecurringController extends AbstractController
             'items'        => $this->recurring->findAll(),
             'participants' => $this->participants->all(),
             'categories'   => $this->categories->findActive(),
+            'titles'       => $this->categoryTitles(),
+            'candidates'   => $this->finder->find(),
             'payerId'      => $request->cookies->getString('payer'),
             'editError'    => [],
             'day'          => (int) $this->calendar->today()->format('j'),

@@ -148,6 +148,7 @@
                                                onchange="this.form.requestSubmit()">
                                     </form>
                                     {% if e.receiptId %}<a class="receipt-link" href="{{ path('web_purchase', {id: e.receiptId}) }}">{{ 'чек'|trans }}</a>{% endif %}
+                                    {% if d.unusual[e.id] is defined %}<span class="tag tag--warn" data-tip="{{ 'Обычно в этой категории ~%amount%'|trans({'%amount%': d.unusual[e.id]|shown}) }}">{{ 'необычно много'|trans }}</span>{% endif %}
                                 </td>
                                 <td>
                                     {% if d.participants|length > 1 %}
@@ -269,6 +270,9 @@
                 <p class="label">{{ 'Всего за месяц'|trans }}</p>
                 <p class="total num">{{ report.total|shown }}</p>
                 <p class="equivalents num">{% for eq in equivalents(report.total) %}<span>{{ eq }}</span>{% endfor %}</p>
+                {% if d.outlook and d.outlook.forecastMinor is not null %}
+                    <p class="hint forecast">{{ 'К концу месяца ~%amount% по текущему темпу'|trans({'%amount%': d.outlook.forecastMinor|shown}) }}{% if d.outlook.upcomingRecurringMinor > 0 %}, {{ 'из них регулярные ещё впереди: %amount%'|trans({'%amount%': d.outlook.upcomingRecurringMinor|shown}) }}{% endif %}.</p>
+                {% endif %}
                 {% set ownersTotal = d.owners.ownersTotal %}
                 {% if ownersTotal > 0 %}
                     <div class="mini-split" role="img" aria-label="{{ 'Общие и личные траты'|trans }}">
@@ -301,6 +305,27 @@
                     <p class="hint warn">{{ 'Без курса и не в итоге: %count%'|trans({'%count%': report.pendingCount}) }}</p>
                 {% endif %}
             </section>
+
+            {% if d.outlook and d.outlook.budgets is not empty %}
+                <section class="block budgets">
+                    <div class="block__head"><h2>{{ 'Бюджеты'|trans }}</h2><a class="hint" href="{{ path('web_categories') }}">{{ 'изменить'|trans }}</a></div>
+                    {% for b in d.outlook.budgets %}
+                        <div class="budget{{ b.isOver ? ' budget--over' : (b.isNear ? ' budget--near') }}">
+                            <div class="budget__line">
+                                <span>{{ b.title|trans }}</span>
+                                <span class="num">{{ b.spentMinor|shown_number }} <span class="muted">/ {{ b.limitMinor|shown_number }}</span></span>
+                            </div>
+                            <div class="budget__track" role="img" aria-label="{{ b.percent }}%"><span style="width: {{ min(100, b.percent) }}%"></span></div>
+                            <p class="budget__note">
+                                {% if b.isOver %}{{ 'Лимит превышен на %amount%.'|trans({'%amount%': (-b.leftMinor)|shown}) }}
+                                {% elseif b.forecastMinor is not null and b.forecastMinor > b.limitMinor %}{{ 'Осталось %amount%, но по текущему темпу к концу месяца будет ~%forecast%.'|trans({'%amount%': b.leftMinor|shown, '%forecast%': b.forecastMinor|shown}) }}
+                                {% elseif b.isNear %}{{ 'Месяц подходит к лимиту: осталось %amount%.'|trans({'%amount%': b.leftMinor|shown}) }}
+                                {% else %}{{ 'Осталось %amount%.'|trans({'%amount%': b.leftMinor|shown}) }}{% endif %}
+                            </p>
+                        </div>
+                    {% endfor %}
+                </section>
+            {% endif %}
 
             {% if report.categories is not empty %}
                 <section class="block">

@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Ai;
 
-use App\Application\Purchase\RecognizedReceipt;
 use App\Application\UserError;
 use JsonException;
 
 final class AnswerJson
 {
-    private const int DEPTH = 16;
+    private const int DEPTH = 32;
 
-    public static function decode(string $text): RecognizedReceipt
+    /**
+     * @return array<mixed>
+     */
+    public static function decode(string $text): array
     {
         try {
             $data = json_decode(trim($text), true, self::DEPTH, JSON_THROW_ON_ERROR);
@@ -24,6 +26,6 @@ final class AnswerJson
             throw new UserError('ИИ ответил не по формату — попробуй ещё раз.');
         }
 
-        return RecognizedReceipt::fromArray($data);
+        return $data;
     }
 }

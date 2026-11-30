@@ -17,22 +17,20 @@ use Anthropic\Core\Exceptions\NotFoundException;
 use Anthropic\Core\Exceptions\OverloadedException;
 use Anthropic\Core\Exceptions\PermissionDeniedException;
 use Anthropic\Core\Exceptions\RateLimitException;
-use App\Application\Purchase\AiCredentials;
-use App\Application\Purchase\AiProvider;
-use App\Application\Purchase\ReadingContext;
-use App\Application\Purchase\ReceiptInput;
-use App\Application\Purchase\ReceiptReader;
-use App\Application\Purchase\RecognizedReceipt;
+use App\Application\Ai\AiClient;
+use App\Application\Ai\AiCredentials;
+use App\Application\Ai\AiProvider;
+use App\Application\Ai\AiRequest;
 use App\Application\UserError;
 use Psr\Http\Client\ClientInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Claude through the official Anthropic SDK: structured output against ReceiptPrompt::schema(), and the server-side
+ * Claude through the official Anthropic SDK: structured output against the request's schema, and the server-side
  * fallback model when Claude declines a request.
  */
-final readonly class ClaudeReceiptReader implements ReceiptReader
+final readonly class ClaudeApiClient implements AiClient
 {
     private const int MAX_TOKENS       = 16000;
     private const int MAX_RETRIES      = 2;
@@ -51,7 +49,7 @@ final readonly class ClaudeReceiptReader implements ReceiptReader
         return AiProvider::Claude;
     }
 
-    public function read(ReceiptInput $input, ReadingContext $context, AiCredentials $credentials): RecognizedReceipt
+    public function ask(AiRequest $request, AiCredentials $credentials): array
     {
         $client = new Client(
             apiKey: $credentials->apiKey,
@@ -61,14 +59,14 @@ final readonly class ClaudeReceiptReader implements ReceiptReader
         try {
             $message = $client->beta->messages->create(
                 maxTokens: self::MAX_TOKENS,
-                messages: [['role' => 'user', 'content' => $this->content($input)]],
+                messages: [['role' => 'user', 'content' => $this->content($request)]],
                 model: $credentials->model,
                 fallbacks: 'default',
                 outputConfig: [
                     'effort' => self::EFFORT,
-                    'format' => ['type' => 'json_schema', 'schema' => ReceiptPrompt::schema()],
+                    'format' => ['type' => 'json_schema', 'schema' => $request->schema],
                 ],
-                system: ReceiptPrompt::instructions($context),
+                system: $request->instructions,
                 betas: [self::FALLBACK_BETA],
             );
         } catch (AuthenticationException | PermissionDeniedException) {
@@ -88,11 +86,11 @@ final readonly class ClaudeReceiptReader implements ReceiptReader
         }
 
         if ($message->stopReason === 'refusal') {
-            throw new UserError('Модель отказалась читать это — попробуй другое фото.');
+            throw new UserError('Модель отказалась отвечать на это.');
         }
 
         if ($message->stopReason === 'max_tokens') {
-            throw new UserError('Чек слишком длинный — сфотографируй его частями.');
+            throw new UserError('Ответ ИИ не поместился — попробуй по частям.');
         }
 
         $text = '';
@@ -109,11 +107,11 @@ final readonly class ClaudeReceiptReader implements ReceiptReader
     /**
      * @return list<BetaImageBlockParam|BetaTextBlockParam>
      */
-    private function content(ReceiptInput $input): array
+    private function content(AiRequest $request): array
     {
         $content = [];
 
-        foreach ($input->images as $image) {
+        foreach ($request->images as $image) {
             $content[] = BetaImageBlockParam::with(
                 source: BetaBase64ImageSource::with(
                     data: base64_encode($image->bytes),
@@ -122,7 +120,7 @@ final readonly class ClaudeReceiptReader implements ReceiptReader
             );
         }
 
-        $content[] = BetaTextBlockParam::with(text: ReceiptPrompt::request($input));
+        $content[] = BetaTextBlockParam::with(text: $request->text);
 
         return $content;
     }

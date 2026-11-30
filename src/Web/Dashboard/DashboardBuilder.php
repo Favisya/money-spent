@@ -6,8 +6,10 @@ namespace App\Web\Dashboard;
 
 use App\Application\Analytics\AnalysisPeriod;
 use App\Application\Analytics\AnalyticsService;
+use App\Application\Analytics\UnusualSpending;
 use App\Application\Balance\BalanceReport;
 use App\Application\Balance\BalanceService;
+use App\Application\Budget\MonthOutlookService;
 use App\Application\Expense\ExpenseView;
 use App\Application\Participant\Participant;
 use App\Application\Reference\CurrencyCatalog;
@@ -35,6 +37,8 @@ final readonly class DashboardBuilder
         private CurrencyCatalog $currencies,
         private AnalyticsService $analytics,
         private SplitCalculator $split,
+        private MonthOutlookService $outlook,
+        private UnusualSpending $unusual,
     ) {
     }
 
@@ -69,6 +73,8 @@ final readonly class DashboardBuilder
             $filter,
             count($expenses),
             $filter?->whole === true ? $this->shares($shown, (int) $filter->participantId, $people) : [],
+            $this->outlook->build($period),
+            $this->unusual->find($period),
         );
     }
 

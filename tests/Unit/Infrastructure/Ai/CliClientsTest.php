@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Infrastructure\Ai;
 
-use App\Application\Purchase\AiCredentials;
+use App\Application\Ai\AiCredentials;
+use App\Application\Ai\AiImage;
+use App\Application\Ai\AiRequest;
 use App\Application\Purchase\ReadingContext;
-use App\Application\Purchase\ReceiptImage;
 use App\Application\Purchase\ReceiptInput;
+use App\Application\Purchase\ReceiptPrompt;
 use App\Application\UserError;
 use App\Domain\Money\Currency;
-use App\Infrastructure\Ai\ClaudeCodeReceiptReader;
-use App\Infrastructure\Ai\CodexReceiptReader;
+use App\Infrastructure\Ai\ClaudeCodeClient;
+use App\Infrastructure\Ai\CodexClient;
 use App\Infrastructure\Ai\LocalCli;
-use App\Infrastructure\Ai\ReceiptPrompt;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -22,7 +23,7 @@ use Symfony\Component\Filesystem\Filesystem;
 /**
  * Claude Code and Codex against stand-in shell scripts that record how they were called and print a canned answer.
  */
-final class CliReceiptReadersTest extends TestCase
+final class CliClientsTest extends TestCase
 {
     private const string ANSWER = '{"store":"SAS","date":"2026-11-09","currency":"AMD","total":"1200",'
         . '"items":[{"name":"Milk","quantity":"2","unit":"pcs","unit_price":"600","amount":"1200"}]}';
@@ -53,10 +54,10 @@ final class CliReceiptReadersTest extends TestCase
     {
         $this->tool('claude', $this->claudeOutput(['is_error' => false, 'structured_output' => $this->answer()]));
 
-        $receipt = $this->claudeCode()->read($this->photo(), $this->context('en'), new AiCredentials('', 'opus'));
+        $receipt = $this->claudeCode()->ask($this->receipt($this->photo(), 'en'), new AiCredentials('', 'opus'));
 
-        self::assertSame('SAS', $receipt->store);
-        self::assertSame('Milk', $receipt->lines[0]->name);
+        self::assertSame('SAS', $receipt['store']);
+        self::assertSame('Milk', $receipt['items'][0]["name"]);
 
         $arguments = $this->arguments();
         self::assertSame('', $arguments[(int) array_search('--tools', $arguments, true) + 1]);
@@ -68,7 +69,7 @@ final class CliReceiptReadersTest extends TestCase
         $message = json_decode($this->logged('stdin'), true);
         self::assertIsArray($message);
         self::assertSame('image', $message['message']['content'][0]['type']);
-        self::assertSame(ReceiptReadersTest::PNG, $message['message']['content'][0]['source']['data']);
+        self::assertSame(ApiClientsTest::PNG, $message['message']['content'][0]['source']['data']);
 
         self::assertStringNotContainsString(self::SECRET, $this->logged('env'));
         self::assertStringContainsString('PATH=' . $this->bin . ':', $this->logged('env'));
@@ -79,7 +80,7 @@ final class CliReceiptReadersTest extends TestCase
     {
         $this->tool('claude', $this->claudeOutput(['is_error' => false, 'structured_output' => $this->answer()]));
 
-        $this->claudeCode()->read(ReceiptInput::text('milk 1200'), $this->context('ru'), new AiCredentials('', ''));
+        $this->claudeCode()->ask($this->receipt(ReceiptInput::text('milk 1200')), new AiCredentials('', ''));
 
         self::assertNotContains('--model', $this->arguments());
     }
@@ -91,7 +92,7 @@ final class CliReceiptReadersTest extends TestCase
         putenv('USER');
 
         try {
-            $this->claudeCode()->read(ReceiptInput::text('milk 1200'), $this->context('ru'), new AiCredentials('', ''));
+            $this->claudeCode()->ask($this->receipt(ReceiptInput::text('milk 1200')), new AiCredentials('', ''));
         } finally {
             putenv(is_string($user) ? 'USER=' . $user : 'USER');
         }
@@ -105,9 +106,9 @@ final class CliReceiptReadersTest extends TestCase
         $this->tool('claude', $this->claudeOutput(['is_error' => true, 'result' => 'Not logged in']));
 
         $this->expectException(UserError::class);
-        $this->expectExceptionMessage('Claude Code не смог прочитать чек');
+        $this->expectExceptionMessage('Claude Code не смог ответить');
 
-        $this->claudeCode()->read($this->photo(), $this->context('ru'), new AiCredentials('', ''));
+        $this->claudeCode()->ask($this->receipt($this->photo()), new AiCredentials('', ''));
     }
 
     public function testFailingToolIsExplained(): void
@@ -117,7 +118,7 @@ final class CliReceiptReadersTest extends TestCase
         $this->expectException(UserError::class);
         $this->expectExceptionMessage('claude завершился с ошибкой');
 
-        $this->claudeCode()->read($this->photo(), $this->context('ru'), new AiCredentials('', ''));
+        $this->claudeCode()->ask($this->receipt($this->photo()), new AiCredentials('', ''));
     }
 
     public function testMissingToolIsExplained(): void
@@ -132,10 +133,10 @@ final class CliReceiptReadersTest extends TestCase
     {
         $this->tool('codex', self::ANSWER);
 
-        $receipt = $this->codex()->read($this->photo(), $this->context('ru'), new AiCredentials('', ''));
+        $receipt = $this->codex()->ask($this->receipt($this->photo()), new AiCredentials('', ''));
 
-        self::assertSame('SAS', $receipt->store);
-        self::assertSame(base64_decode(ReceiptReadersTest::PNG, true), $this->logged('image-1'));
+        self::assertSame('SAS', $receipt['store']);
+        self::assertSame(base64_decode(ApiClientsTest::PNG, true), $this->logged('image-1'));
         self::assertFileDoesNotExist($this->log . '/image-2');
 
         $arguments = $this->arguments();
@@ -151,13 +152,13 @@ final class CliReceiptReadersTest extends TestCase
     public function testSeveralScreenshotsAreReadAsOneOrder(): void
     {
         $this->tool('codex', self::ANSWER);
-        $this->codex()->read($this->photos(3), $this->context('ru'), new AiCredentials('', ''));
+        $this->codex()->ask($this->receipt($this->photos(3)), new AiCredentials('', ''));
 
         self::assertFileExists($this->log . '/image-3');
         self::assertStringContainsString('These 3 images are consecutive parts', $this->logged('stdin'));
 
         $this->tool('claude', $this->claudeOutput(['is_error' => false, 'structured_output' => $this->answer()]));
-        $this->claudeCode()->read($this->photos(2), $this->context('ru'), new AiCredentials('', ''));
+        $this->claudeCode()->ask($this->receipt($this->photos(2)), new AiCredentials('', ''));
 
         $message = json_decode($this->logged('stdin'), true);
         self::assertIsArray($message);
@@ -175,7 +176,7 @@ final class CliReceiptReadersTest extends TestCase
         $this->expectException(UserError::class);
         $this->expectExceptionMessage('ИИ ответил не по формату');
 
-        $this->codex()->read(ReceiptInput::text('milk 1200'), $this->context('ru'), new AiCredentials('', 'gpt-5.1'));
+        $this->codex()->ask($this->receipt(ReceiptInput::text('milk 1200')), new AiCredentials('', 'gpt-5.1'));
     }
 
     public function testInstructionsAskToTranslateIntoTheChosenLanguage(): void
@@ -252,14 +253,14 @@ final class CliReceiptReadersTest extends TestCase
         return new LocalCli($this->files, new NullLogger(), [$this->bin]);
     }
 
-    private function claudeCode(): ClaudeCodeReceiptReader
+    private function claudeCode(): ClaudeCodeClient
     {
-        return new ClaudeCodeReceiptReader($this->cli(), new NullLogger());
+        return new ClaudeCodeClient($this->cli(), new NullLogger());
     }
 
-    private function codex(): CodexReceiptReader
+    private function codex(): CodexClient
     {
-        return new CodexReceiptReader($this->cli(), $this->files);
+        return new CodexClient($this->cli(), $this->files);
     }
 
     private function photo(): ReceiptInput
@@ -269,7 +270,7 @@ final class CliReceiptReadersTest extends TestCase
 
     private function photos(int $count): ReceiptInput
     {
-        $image = ReceiptImage::fromBytes((string) base64_decode(ReceiptReadersTest::PNG, true));
+        $image = AiImage::fromBytes((string) base64_decode(ApiClientsTest::PNG, true));
 
         return ReceiptInput::photos(array_fill(0, $count, $image));
     }
@@ -279,5 +280,10 @@ final class CliReceiptReadersTest extends TestCase
         $dram = new Currency('AMD', 0);
 
         return new ReadingContext(new DateTimeImmutable('2026-11-10'), $dram, ['AMD' => $dram], $language);
+    }
+
+    private function receipt(ReceiptInput $input, string $language = 'ru'): AiRequest
+    {
+        return ReceiptPrompt::request($input, $this->context($language));
     }
 }

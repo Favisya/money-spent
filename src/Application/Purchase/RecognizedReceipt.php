@@ -50,6 +50,8 @@ final readonly class RecognizedReceipt
                 self::text($item, 'unit'),
                 self::text($item, 'unit_price'),
                 self::text($item, 'amount'),
+                self::text($item, 'product'),
+                self::text($item, 'group'),
             );
         }
 

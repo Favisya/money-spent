@@ -147,7 +147,9 @@
 
 {% macro item(index, row) %}
     <tr class="{{ row.remove|default('') == '1' ? 'is-removed' }}" data-row>
-        <td><input class="cell-edit cell-edit--name" name="items[{{ index }}][name]" maxlength="255" value="{{ row.name|default('') }}" aria-label="{{ 'Что куплено'|trans }}"></td>
+        <td><input class="cell-edit cell-edit--name" name="items[{{ index }}][name]" maxlength="255" value="{{ row.name|default('') }}" aria-label="{{ 'Что куплено'|trans }}">
+            <input type="hidden" name="items[{{ index }}][product]" value="{{ row.product|default('') }}">
+            <input type="hidden" name="items[{{ index }}][group]" value="{{ row.group|default('') }}"></td>
         <td class="r"><input class="cell-edit cell-edit--qty num" name="items[{{ index }}][quantity]" inputmode="decimal" maxlength="12" value="{{ row.quantity|default('') }}" placeholder="1" aria-label="{{ 'Сколько'|trans }}" data-qty></td>
         <td>
             <select class="select-bare" name="items[{{ index }}][unit]" aria-label="{{ 'Единица'|trans }}">

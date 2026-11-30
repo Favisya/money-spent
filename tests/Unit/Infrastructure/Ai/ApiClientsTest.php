@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Infrastructure\Ai;
 
-use App\Application\Purchase\AiCredentials;
+use App\Application\Ai\AiCredentials;
+use App\Application\Ai\AiImage;
+use App\Application\Ai\AiRequest;
 use App\Application\Purchase\ReadingContext;
-use App\Application\Purchase\ReceiptImage;
 use App\Application\Purchase\ReceiptInput;
+use App\Application\Purchase\ReceiptPrompt;
 use App\Application\UserError;
 use App\Domain\Money\Currency;
-use App\Infrastructure\Ai\ClaudeReceiptReader;
-use App\Infrastructure\Ai\OpenAiReceiptReader;
-use App\Infrastructure\Ai\ReceiptPrompt;
+use App\Infrastructure\Ai\ClaudeApiClient;
+use App\Infrastructure\Ai\OpenAiClient;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -23,7 +24,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 /**
  * The SDK adapters against canned HTTP answers: what is sent, and how answers and failures come back.
  */
-final class ReceiptReadersTest extends TestCase
+final class ApiClientsTest extends TestCase
 {
     public const string PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASU'
         . 'VORK5CYII=';
@@ -40,7 +41,7 @@ final class ReceiptReadersTest extends TestCase
 
     public function testClaudeSendsThePhotoAndReadsTheStructuredAnswer(): void
     {
-        $reader = new ClaudeReceiptReader($this->transport(new MockResponse((string) json_encode([
+        $reader = new ClaudeApiClient($this->transport(new MockResponse((string) json_encode([
             'id'            => 'msg_1',
             'type'          => 'message',
             'role'          => 'assistant',
@@ -51,10 +52,10 @@ final class ReceiptReadersTest extends TestCase
             'usage'         => ['input_tokens' => 100, 'output_tokens' => 50],
         ]), ['response_headers' => ['content-type' => 'application/json']])), new NullLogger());
 
-        $receipt = $reader->read($this->photo(), $this->context(), $this->claudeKey());
+        $receipt = $reader->ask($this->receipt($this->photo()), $this->claudeKey());
 
-        self::assertSame('SAS', $receipt->store);
-        self::assertSame('Молоко', $receipt->lines[0]->name);
+        self::assertSame('SAS', $receipt['store']);
+        self::assertSame('Молоко', $receipt['items'][0]["name"]);
 
         $request = $this->requests[0];
         $body    = json_decode($request['body'], true);
@@ -72,7 +73,7 @@ final class ReceiptReadersTest extends TestCase
 
     public function testClaudeRejectedKeyIsExplained(): void
     {
-        $reader = new ClaudeReceiptReader($this->transport(new MockResponse(
+        $reader = new ClaudeApiClient($this->transport(new MockResponse(
             '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}',
             ['http_code' => 401, 'response_headers' => ['content-type' => 'application/json']],
         )), new NullLogger());
@@ -80,12 +81,12 @@ final class ReceiptReadersTest extends TestCase
         $this->expectException(UserError::class);
         $this->expectExceptionMessage('Ключ Claude не подошёл');
 
-        $reader->read(ReceiptInput::text('хлеб 450'), $this->context(), new AiCredentials(self::BAD_KEY, self::CLAUDE));
+        $reader->ask($this->receipt(ReceiptInput::text('хлеб 450')), new AiCredentials(self::BAD_KEY, self::CLAUDE));
     }
 
     public function testClaudeRefusalIsExplained(): void
     {
-        $reader = new ClaudeReceiptReader($this->transport(new MockResponse((string) json_encode([
+        $reader = new ClaudeApiClient($this->transport(new MockResponse((string) json_encode([
             'id'            => 'msg_2',
             'type'          => 'message',
             'role'          => 'assistant',
@@ -99,12 +100,12 @@ final class ReceiptReadersTest extends TestCase
         $this->expectException(UserError::class);
         $this->expectExceptionMessage('отказалась');
 
-        $reader->read(ReceiptInput::text('хлеб 450'), $this->context(), $this->claudeKey());
+        $reader->ask($this->receipt(ReceiptInput::text('хлеб 450')), $this->claudeKey());
     }
 
     public function testOpenAiSendsTheListAndReadsTheStructuredAnswer(): void
     {
-        $reader = new OpenAiReceiptReader($this->transport(new MockResponse((string) json_encode([
+        $reader = new OpenAiClient($this->transport(new MockResponse((string) json_encode([
             'id'                 => 'resp_1',
             'object'             => 'response',
             'created_at'         => 1_794_300_000,
@@ -136,13 +137,12 @@ final class ReceiptReadersTest extends TestCase
             'metadata'             => [],
         ]), ['response_headers' => ['content-type' => 'application/json']])), new NullLogger());
 
-        $receipt = $reader->read(
-            ReceiptInput::text('молоко 2 шт 1200'),
-            $this->context(),
+        $receipt = $reader->ask(
+            $this->receipt(ReceiptInput::text('молоко 2 шт 1200')),
             new AiCredentials(self::OPENAI_KEY, 'gpt-5.1'),
         );
 
-        self::assertSame('2', $receipt->lines[0]->quantity);
+        self::assertSame('2', $receipt['items'][0]['quantity']);
 
         $body = json_decode($this->requests[0]['body'], true);
         self::assertIsArray($body);
@@ -155,7 +155,7 @@ final class ReceiptReadersTest extends TestCase
 
     public function testOpenAiRejectedKeyIsExplained(): void
     {
-        $reader = new OpenAiReceiptReader($this->transport(new MockResponse(
+        $reader = new OpenAiClient($this->transport(new MockResponse(
             '{"error":{"message":"Incorrect API key provided","type":"invalid_request_error",'
             . '"code":"invalid_api_key"}}',
             ['http_code' => 401, 'response_headers' => ['content-type' => 'application/json']],
@@ -164,7 +164,7 @@ final class ReceiptReadersTest extends TestCase
         $this->expectException(UserError::class);
         $this->expectExceptionMessage('Ключ OpenAI не подошёл');
 
-        $reader->read(ReceiptInput::text('хлеб 450'), $this->context(), new AiCredentials(self::BAD_KEY, 'gpt-5.1'));
+        $reader->ask($this->receipt(ReceiptInput::text('хлеб 450')), new AiCredentials(self::BAD_KEY, 'gpt-5.1'));
     }
 
     public function testSchemaIsStrict(): void
@@ -222,7 +222,7 @@ final class ReceiptReadersTest extends TestCase
 
     private function photo(): ReceiptInput
     {
-        return ReceiptInput::photos([ReceiptImage::fromBytes((string) base64_decode(self::PNG, true))]);
+        return ReceiptInput::photos([AiImage::fromBytes((string) base64_decode(self::PNG, true))]);
     }
 
     private function context(): ReadingContext
@@ -230,5 +230,10 @@ final class ReceiptReadersTest extends TestCase
         $amd = new Currency('AMD', 0);
 
         return new ReadingContext(new DateTimeImmutable('2026-11-10'), $amd, ['AMD' => $amd], 'ru');
+    }
+
+    private function receipt(ReceiptInput $input): AiRequest
+    {
+        return ReceiptPrompt::request($input, $this->context());
     }
 }

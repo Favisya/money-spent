@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Web\Controller;
 
+use App\Application\Budget\BudgetAdmin;
 use App\Application\Category\CategoryAdmin;
+use App\Application\Reference\CurrencyCatalog;
 use App\Application\UserError;
 use App\Infrastructure\Persistence\CategoryRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -27,6 +29,8 @@ final class CategoryController extends AbstractController
         private readonly CategoryAdmin $admin,
         private readonly CategoryRepository $categories,
         private readonly TranslatorInterface $translator,
+        private readonly BudgetAdmin $budgets,
+        private readonly CurrencyCatalog $currencies,
     ) {
     }
 
@@ -62,13 +66,17 @@ final class CategoryController extends AbstractController
     {
         [$title, $keywords] = $this->input($request);
 
+        $budget = mb_substr($request->request->getString('budget'), 0, self::TEXT_LIMIT);
+
         try {
             $this->admin->update($id, $this->storedTitle($id, $title), $keywords);
+            $this->budgets->set($id, $budget);
         } catch (UserError $exception) {
             return $this->page([
-                'editError' => [$id => $exception],
-                'editTitle' => [$id => $title],
-                'editWords' => [$id => $keywords],
+                'editError'  => [$id => $exception],
+                'editTitle'  => [$id => $title],
+                'editWords'  => [$id => $keywords],
+                'editBudget' => [$id => $budget],
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
@@ -127,6 +135,8 @@ final class CategoryController extends AbstractController
             'hidden' => array_values(array_filter($all, static fn ($category): bool => !$category->active)),
             'usage'  => $this->categories->usage(),
             'admin'  => $this->admin,
+            'limits' => $this->budgets->limits(),
+            'base'   => $this->currencies->base(),
             ...$state,
         ], new Response(status: $status));
     }

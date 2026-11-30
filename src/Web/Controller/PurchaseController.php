@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Web\Controller;
 
-use App\Application\Purchase\AiSettings;
+use App\Application\Ai\AiImage;
+use App\Application\Ai\AiSettings;
 use App\Application\Purchase\ReceiptBook;
 use App\Application\Purchase\ReceiptFormReader;
-use App\Application\Purchase\ReceiptImage;
 use App\Application\Purchase\ReceiptInput;
 use App\Application\Purchase\ReceiptRecognizer;
 use App\Application\Purchase\ReceiptView;
@@ -131,7 +131,7 @@ final class PurchaseController extends AbstractController
     {
         $image = $this->receipts->image($id, $position);
 
-        if ($image === null || !in_array($image['type'], ReceiptImage::TYPES, true)) {
+        if ($image === null || !in_array($image['type'], AiImage::TYPES, true)) {
             throw new NotFoundHttpException();
         }
 
@@ -160,12 +160,12 @@ final class PurchaseController extends AbstractController
         }
 
         return ReceiptInput::photos(array_map(
-            static function (UploadedFile $photo): ReceiptImage {
+            static function (UploadedFile $photo): AiImage {
                 if (!$photo->isValid()) {
                     throw new UserError('Фото не загрузилось — возможно, оно слишком большое.');
                 }
 
-                return ReceiptImage::fromBytes($photo->getContent());
+                return AiImage::fromBytes($photo->getContent());
             },
             $photos,
         ));
@@ -201,7 +201,7 @@ final class PurchaseController extends AbstractController
             'ready'      => $this->ai->isReady($provider),
             'isHost'     => DeviceGuard::isLocal($request),
             'text'       => '',
-            'maxPhotoMb' => intdiv(ReceiptImage::MAX_BYTES, 1_048_576),
+            'maxPhotoMb' => intdiv(AiImage::MAX_BYTES, 1_048_576),
             'maxPhotos'  => ReceiptInput::MAX_IMAGES,
             'notice'     => null,
             ...$state,

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
-use App\Application\Purchase\AiProvider;
+use App\Application\Ai\AiImage;
+use App\Application\Ai\AiProvider;
 use App\Application\Purchase\ReceiptContent;
 use App\Application\Purchase\ReceiptDraft;
 use App\Application\Purchase\ReceiptForm;
-use App\Application\Purchase\ReceiptImage;
 use App\Application\Purchase\ReceiptSource;
 use App\Application\Purchase\ReceiptStatus;
 use App\Application\Purchase\ReceiptSummary;
@@ -17,6 +17,7 @@ use App\Application\Reference\CurrencyCatalog;
 use App\Domain\Money\Currency;
 use App\Domain\Money\Money;
 use App\Domain\Purchase\Basket;
+use App\Domain\Purchase\Product;
 use App\Domain\Purchase\Quantity;
 use App\Domain\Purchase\ReceiptLine;
 use App\Domain\Purchase\Unit;
@@ -263,7 +264,7 @@ final readonly class ReceiptRepository
     }
 
     /**
-     * @param list<ReceiptImage> $images
+     * @param list<AiImage> $images
      */
     private function insertImages(int $receiptId, array $images): void
     {
@@ -292,6 +293,8 @@ final readonly class ReceiptRepository
                 'unit'             => $line->quantity->unit->value,
                 'unit_price_minor' => $line->unitPrice?->minor,
                 'amount_minor'     => $line->amount->minor,
+                'product'          => $line->product?->name,
+                'product_group'    => $line->product?->group->value,
             ]);
         }
     }
@@ -302,7 +305,7 @@ final readonly class ReceiptRepository
     private function lines(int $receiptId, Currency $currency): array
     {
         $rows = $this->connection->createQueryBuilder()
-            ->select('name', 'quantity', 'unit', 'unit_price_minor', 'amount_minor')
+            ->select('name', 'quantity', 'unit', 'unit_price_minor', 'amount_minor', 'product', 'product_group')
             ->from('receipt_item')
             ->where('receipt_id = :id')
             ->orderBy('position')
@@ -319,7 +322,10 @@ final readonly class ReceiptRepository
                     Quantity::of(Row::string($row, 'quantity'), Unit::from(Row::string($row, 'unit'))),
                     $price === null ? null : Money::ofMinor($price, $currency),
                     Money::ofMinor(Row::int($row, 'amount_minor'), $currency),
-                );
+                )->withProduct(Product::tryOf(
+                    (string) Row::nullableString($row, 'product'),
+                    (string) Row::nullableString($row, 'product_group'),
+                ));
             },
             $rows,
         );

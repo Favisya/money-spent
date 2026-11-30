@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Purchase;
 
+use App\Application\Ai\Assistant;
 use App\Application\Clock\LocalCalendar;
 use App\Application\Reference\CurrencyCatalog;
 use App\Application\UserError;
@@ -17,8 +18,7 @@ use Symfony\Component\Uid\Uuid;
 final readonly class ReceiptRecognizer
 {
     public function __construct(
-        private AiSettings $settings,
-        private ReceiptReaderRegistry $readers,
+        private Assistant $assistant,
         private ReceiptNormalizer $normalizer,
         private ReceiptRepository $receipts,
         private CurrencyCatalog $currencies,
@@ -31,19 +31,16 @@ final readonly class ReceiptRecognizer
      */
     public function recognize(ReceiptInput $input, string $language): int
     {
-        $provider    = $this->settings->provider();
-        $credentials = $this->settings->credentials($provider)
-            ?? throw new UserError('Сначала добавь API-ключ в настройках ИИ.');
-        $context    = $this->context($language);
-        $recognized = $this->readers->for($provider)->read($input, $context, $credentials);
-        $content    = $this->normalizer->normalize($recognized, $context);
+        $context = $this->context($language);
+        $answer  = $this->assistant->ask(ReceiptPrompt::request($input, $context));
+        $content = $this->normalizer->normalize(RecognizedReceipt::fromArray($answer->data), $context);
 
         if ($content->basket->isEmpty()) {
             throw new UserError('ИИ не нашёл ни одной позиции — сделай фото чётче или заполни чек вручную.');
         }
 
         return $this->receipts->create(
-            new ReceiptDraft($input->source(), $provider, $content, $input->text, $input->images),
+            new ReceiptDraft($input->source(), $answer->provider, $content, $input->text, $input->images),
             Uuid::v4()->toRfc4122(),
         );
     }
