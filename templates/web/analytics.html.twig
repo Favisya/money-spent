@@ -6,10 +6,26 @@
 {% block title %}{{ 'Аналитика'|trans }} — {{ 'Траты'|trans }}{% endblock %}
 
 {% block body %}
+    {% set who = app.request.query.get('who') %}
     <div class="monthbar">
+        {% if prevPeriod %}
+            <a class="monthbar__step" href="{{ path('web_analytics', {from: prevPeriod.from.key, to: prevPeriod.to.key, who: who}) }}"
+               aria-label="{{ p.isSingleMonth ? 'Предыдущий месяц'|trans : 'Предыдущий период'|trans }}">←</a>
+        {% endif %}
         <h1 class="monthbar__title">
             {% if p.isSingleMonth %}{{ p.from|month_label }}{% else %}{{ p.from|month_label }} — {{ p.to|month_label }}{% endif %}
         </h1>
+        {% if prevPeriod %}
+            {% if nextPeriod %}
+                <a class="monthbar__step" href="{{ path('web_analytics', {from: nextPeriod.from.key, to: nextPeriod.to.key, who: who}) }}"
+                   aria-label="{{ p.isSingleMonth ? 'Следующий месяц'|trans : 'Следующий период'|trans }}">→</a>
+            {% else %}
+                <span class="monthbar__step monthbar__step--off" aria-hidden="true">→</span>
+            {% endif %}
+        {% endif %}
+        {% if not isLatest %}
+            <a class="monthbar__today" href="{{ path('web_analytics', {n: p.monthCount in [1, 3, 6, 12] ? p.monthCount : null, who: who}) }}">{{ 'к текущему'|trans }}</a>
+        {% endif %}
     </div>
 
     <form class="toolbar" method="get" action="{{ path('web_analytics') }}">

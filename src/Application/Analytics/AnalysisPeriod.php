@@ -36,6 +36,28 @@ final readonly class AnalysisPeriod
         return new self($from, $to);
     }
 
+    /**
+     * The period of the same length right before this one.
+     */
+    public function previous(): self
+    {
+        return self::lastMonths($this->from->previous(), $this->monthCount());
+    }
+
+    /**
+     * The period of the same length right after this one.
+     */
+    public function next(): self
+    {
+        $to = $this->to;
+
+        for ($i = 0; $i < $this->monthCount(); ++$i) {
+            $to = $to->next();
+        }
+
+        return self::lastMonths($to, $this->monthCount());
+    }
+
     public function start(): DateTimeImmutable
     {
         return $this->from->start();

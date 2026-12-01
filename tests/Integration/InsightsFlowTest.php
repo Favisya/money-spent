@@ -152,6 +152,24 @@ final class InsightsFlowTest extends KernelTestCase
         self::assertStringContainsString('Обновить разбор', $page);
     }
 
+    public function testAnalyticsStepsThroughPeriodsOfTheSameLength(): void
+    {
+        $month = (string) $this->get('/analytics?n=1')->getContent();
+        self::assertStringContainsString('/analytics?from=2026-10&amp;to=2026-10', $month);
+        self::assertStringContainsString('monthbar__step--off', $month);
+        self::assertStringNotContainsString('к текущему', $month);
+
+        $earlier = (string) $this->get('/analytics?from=2026-09&to=2026-09')->getContent();
+        self::assertStringContainsString('/analytics?from=2026-10&amp;to=2026-10', $earlier);
+        self::assertStringContainsString('/analytics?from=2026-08&amp;to=2026-08', $earlier);
+        self::assertStringContainsString('к текущему', $earlier);
+
+        $quarter = (string) $this->get('/analytics?n=3')->getContent();
+        self::assertStringContainsString('/analytics?from=2026-06&amp;to=2026-08', $quarter);
+
+        self::assertStringNotContainsString('monthbar__step', (string) $this->get('/analytics?all=1')->getContent());
+    }
+
     /**
      * @param list<array<string, string>> $items
      */

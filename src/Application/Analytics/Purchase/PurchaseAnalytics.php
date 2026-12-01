@@ -22,7 +22,7 @@ final readonly class PurchaseAnalytics
 
     public function analyze(AnalysisPeriod $period): PurchaseAnalysis
     {
-        $previous = AnalysisPeriod::lastMonths($period->from->previous(), $period->monthCount());
+        $previous = $period->previous();
 
         return $this->analyzer->analyze(
             $this->stats->items($period->start(), $period->endExclusive()),

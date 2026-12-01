@@ -112,7 +112,14 @@ final class AnalyticsController extends AbstractController
 
         $who = $request->query->getString('who');
 
+        $current = MonthPeriod::containing($this->calendar->today());
+        $all     = $request->query->getBoolean('all');
+        $next    = $period->next();
+
         return $this->render('web/analytics.html.twig', [
+            'prevPeriod'  => $all ? null : $period->previous(),
+            'nextPeriod'  => $all || $next->to->isAfter($current) ? null : $next,
+            'isLatest'    => $all || $period->to->key() === $current->key(),
             'view'        => $this->views->build($this->analytics->analyze($period, $who === '' ? null : $who)),
             'purchases'   => $this->purchases->analyze($period),
             'review'      => $this->reviewer->latest($period->to, $request->getLocale()),
