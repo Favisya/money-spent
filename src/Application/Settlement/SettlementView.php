@@ -19,6 +19,12 @@ final readonly class SettlementView
         public ?string $note,
         public int $fromId = 0,
         public int $toId = 0,
+        public SettlementKind $kind = SettlementKind::Transfer,
     ) {
+    }
+
+    public function isDebt(): bool
+    {
+        return $this->kind === SettlementKind::Debt;
     }
 }

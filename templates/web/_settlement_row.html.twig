@@ -1,0 +1,34 @@
+{# A transfer or debt inside the expense list: it moves the balance and never counts as spending.
+   A debt is stored as money the creditor handed to the debtor, so for it the names swap places. #}
+<tr id="s{{ s.id }}" class="ledger__settlement">
+    <td class="num muted">{{ s.settledAt|date('d.m') }}</td>
+    <td><span class="tag">{{ (s.isDebt ? 'Долг' : 'Перевод')|trans }}</span>{% if s.note %} <span class="note">{{ s.note }}</span>{% endif %}</td>
+    <td>
+        {% if s.isDebt %}
+            <span class="pname">{{ avatar(s.toId, s.toName) }}{{ s.toName }}</span> {{ 'должен(на)'|trans }}
+            <span class="pname">{{ avatar(s.fromId, s.fromName) }}{{ s.fromName }}</span>
+        {% else %}
+            <span class="pname">{{ avatar(s.fromId, s.fromName) }}{{ s.fromName }}</span> →
+            <span class="pname">{{ avatar(s.toId, s.toName) }}{{ s.toName }}</span>
+        {% endif %}
+    </td>
+    <td><span class="muted" data-tip="{{ 'Меняет баланс между вами, в сумму трат не входит'|trans }}">{{ 'только баланс'|trans }}</span></td>
+    <td class="r num">{{ s.amount|money }}</td>
+    <td class="r num">
+        {% if s.amountBase is null %}
+            <span class="warn" title="{{ 'Курса на эту дату пока нет'|trans }}">{{ 'нет курса'|trans }}</span>
+        {% elseif s.amount.currency.code != display_currency().code %}
+            <span class="muted">{{ s.amountBase|shown_number }}</span>
+        {% else %}
+            <span class="muted">—</span>
+        {% endif %}
+    </td>
+    <td class="r actions-cell">
+        <form method="post" action="{{ path('web_settlement_delete', {id: s.id}) }}" class="inline"
+              onsubmit="return confirm({{ (s.isDebt ? 'Удалить долг?' : 'Удалить перевод?')|trans|json_encode }})">
+            <input type="hidden" name="back" value="{{ d.period.key }}">
+            {% if d.filter %}<input type="hidden" name="who" value="{{ d.filter.key }}">{% endif %}
+            <button class="link link--danger" type="submit" aria-label="{{ (s.isDebt ? 'Удалить долг' : 'Удалить перевод')|trans }}">{{ 'удалить'|trans }}</button>
+        </form>
+    </td>
+</tr>

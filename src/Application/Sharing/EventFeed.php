@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Sharing;
 
+use App\Application\Settlement\SettlementView;
 use App\Bot\View\MoneyFormatter;
 use App\Infrastructure\Persistence\ExpenseRepository;
 use App\Infrastructure\Persistence\LedgerEntryRepository;
@@ -12,7 +13,8 @@ use DateTimeImmutable;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * New expenses and transfers for desktop notifications: everything recorded since the cursor where someone else paid.
+ * New expenses, transfers and debts for desktop notifications: everything recorded since the cursor where someone
+ * else paid.
  * The first call only hands out a cursor, so opening the app never floods old entries.
  * Texts follow the current language; seeded category titles are translated, participant names never.
  */
@@ -60,7 +62,7 @@ final readonly class EventFeed
                 continue;
             }
 
-            $events[] = new LedgerEvent(
+            $events[] = $settlement->isDebt() ? $this->debtEvent($settlement) : new LedgerEvent(
                 's' . $settlement->id,
                 $this->translator->trans('%name% перевод(ит) %amount%', [
                     '%name%'   => $settlement->fromName,
@@ -71,5 +73,21 @@ final readonly class EventFeed
         }
 
         return ['cursor' => $now, 'events' => $events];
+    }
+
+    /**
+     * A debt is stored as money the creditor handed to the debtor, so the names swap places here.
+     */
+    private function debtEvent(SettlementView $debt): LedgerEvent
+    {
+        return new LedgerEvent(
+            's' . $debt->id,
+            $this->translator->trans('%debtor% должен(на) %creditor% %amount%', [
+                '%debtor%'   => $debt->toName,
+                '%creditor%' => $debt->fromName,
+                '%amount%'   => $this->money->format($debt->amount),
+            ]),
+            $this->translator->trans('Долг') . ($debt->note === null ? '' : ' · ' . $debt->note),
+        );
     }
 }

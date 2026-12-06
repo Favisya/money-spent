@@ -54,6 +54,34 @@ final readonly class Dashboard
         return $this->owners->ownerFor($expense->payerId, $expense->split);
     }
 
+    /**
+     * Expenses with the transfers and debts of the month, newest first. A participant's whole-spending view keeps
+     * the ones they took part in; the shared and personal views show expenses only.
+     *
+     * @return list<TimelineEntry>
+     */
+    public function timeline(): array
+    {
+        $settlements = array_filter(
+            $this->settlements,
+            fn (SettlementView $settlement): bool => $this->filter === null
+                || ($this->filter->whole && in_array(
+                    $this->filter->participantId,
+                    [$settlement->fromId, $settlement->toId],
+                    true,
+                )),
+        );
+        $entries = [
+            ...array_map(TimelineEntry::ofSettlement(...), array_values($settlements)),
+            ...array_map(TimelineEntry::ofExpense(...), $this->expenses),
+        ];
+
+        // A stable sort: on the same day transfers go first, then expenses in their own order.
+        usort($entries, static fn (TimelineEntry $a, TimelineEntry $b): int => $b->date <=> $a->date);
+
+        return $entries;
+    }
+
     public function categoryShare(int $amountMinor): int
     {
         $max = $this->report->categories[0]->amount->minor ?? 0;

@@ -18,6 +18,7 @@ final readonly class SettlementDraft
         public ?ExchangeRate $rate,
         public DateTimeImmutable $settledAt,
         public ?string $note,
+        public SettlementKind $kind = SettlementKind::Transfer,
     ) {
     }
 

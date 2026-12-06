@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Application\Reference\CurrencyCatalog;
 use App\Application\Settlement\SettlementDraft;
+use App\Application\Settlement\SettlementKind;
 use App\Application\Settlement\SettlementView;
 use App\Domain\Balance\LedgerSettlement;
 use App\Domain\Money\Money;
@@ -72,6 +73,7 @@ final readonly class SettlementRepository
                 's.amount_base_minor',
                 's.settled_at',
                 's.note',
+                's.kind',
             )
             ->from('settlement', 's')
             ->innerJoin('s', 'participant', 'f', 'f.id = s.from_id')
@@ -96,6 +98,7 @@ final readonly class SettlementRepository
             Row::nullableString($row, 'note'),
             Row::int($row, 'from_id'),
             Row::int($row, 'to_id'),
+            SettlementKind::from(Row::string($row, 'kind')),
         );
     }
 
@@ -131,11 +134,12 @@ final readonly class SettlementRepository
         $this->connection->executeStatement(
             <<<'SQL'
                 INSERT INTO settlement (
-                    uuid, from_id, to_id, amount_minor, currency, rate_to_base, amount_base_minor, settled_at, note
+                    uuid, from_id, to_id, amount_minor, currency, rate_to_base, amount_base_minor, settled_at,
+                    note, kind
                 )
                 VALUES (
                     :uuid, :from_id, :to_id, :amount_minor, :currency, :rate_to_base, :amount_base_minor,
-                    :settled_at, :note
+                    :settled_at, :note, :kind
                 )
                 ON CONFLICT (uuid) DO NOTHING
                 SQL,
@@ -149,6 +153,7 @@ final readonly class SettlementRepository
                 'amount_base_minor' => $draft->amountBase()?->minor,
                 'settled_at'        => $draft->settledAt->format('Y-m-d'),
                 'note'              => $draft->note,
+                'kind'              => $draft->kind->value,
             ],
         );
     }

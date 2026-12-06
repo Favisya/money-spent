@@ -12,6 +12,7 @@ use App\Application\Expense\JointExpenseRecorder;
 use App\Application\Parsing\ParseErrorMessages;
 use App\Application\Parsing\ParserFactory;
 use App\Application\Report\MonthPeriod;
+use App\Application\Settlement\DebtRecorder;
 use App\Application\Settlement\SettlementRecorder;
 use App\Application\Transfer\TransferParser;
 use App\Application\Transfer\TransferRecorder;
@@ -46,6 +47,7 @@ final class DashboardController extends AbstractController
         'amount'   => 'Сумма изменена, пересчёт по курсу на дату траты.',
         'payer'    => 'Изменено, кто платил.',
         'settled'  => 'Перевод записан.',
+        'owed'     => 'Долг записан и учтён в балансе.',
         'sent'     => 'Перевод другому человеку записан как личная трата отправителя, в категорию «Переводы».',
     ];
 
@@ -62,6 +64,7 @@ final class DashboardController extends AbstractController
         private readonly ParticipantRepository $participants,
         private readonly TransferParser $transfers,
         private readonly TransferRecorder $transferRecorder,
+        private readonly DebtRecorder $debts,
     ) {
     }
 
@@ -289,6 +292,34 @@ final class DashboardController extends AbstractController
         return $this->back($request, 'settled');
     }
 
+    #[Route('/debts', name: 'web_debt_add', methods: ['POST'])]
+    public function owe(Request $request): Response
+    {
+        $text   = mb_substr($request->request->getString('amount'), 0, 200);
+        $debtor = $this->participants->find($request->request->getInt('debtor'));
+
+        try {
+            if ($debtor === null) {
+                throw new UserError('Выбери, кто должен.');
+            }
+
+            $parsed = $this->parsers->create()->parse($text, $this->calendar->today());
+            $this->debts->record(
+                $debtor,
+                $parsed->amount,
+                $parsed->spentAt,
+                $parsed->note,
+                Uuid::v4()->toRfc4122(),
+            );
+        } catch (ExpenseParseException $exception) {
+            return $this->failedDebt($request, $text, $this->parseErrors->error($exception));
+        } catch (UserError $exception) {
+            return $this->failedDebt($request, $text, $exception);
+        }
+
+        return $this->back($request, 'owed', null, MonthPeriod::containing($parsed->spentAt));
+    }
+
     #[Route(
         '/settlements/{id}/delete',
         name: 'web_settlement_delete',
@@ -346,6 +377,15 @@ final class DashboardController extends AbstractController
         return $this->page($request, $this->returnPeriod($request), [
             'settleError'  => $error,
             'settleAmount' => $text,
+        ], Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    private function failedDebt(Request $request, string $text, UserError $error): Response
+    {
+        return $this->page($request, $this->returnPeriod($request), [
+            'debtError'  => $error,
+            'debtAmount' => $text,
+            'debtorId'   => $request->request->getInt('debtor'),
         ], Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 

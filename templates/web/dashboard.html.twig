@@ -93,9 +93,10 @@
                         </nav>
                     {% endif %}
                 </div>
-                {% if d.expenses is empty and d.totalCount > 0 %}
+                {% set timeline = d.timeline %}
+                {% if timeline is empty and d.totalCount > 0 %}
                     <div class="empty"><p>{{ 'В этом разрезе трат нет.'|trans }} <a href="{{ path('web_dashboard', {m: d.period.key}) }}">{{ 'Показать все'|trans }}</a></p></div>
-                {% elseif d.expenses is empty %}
+                {% elseif timeline is empty %}
                     <div class="empty">
                         <p>{{ 'В этом месяце ничего не записано.'|trans }}</p>
                         <p class="hint">{{ 'Впиши строку выше, например <code>17000 продукты</code>, или перенеси старую заметку целиком через'|trans|raw }}
@@ -116,7 +117,11 @@
                         </tr>
                         </thead>
                         <tbody>
-                        {% for e in d.expenses %}
+                        {% for entry in timeline %}
+                            {% if entry.settlement %}
+                                {{ include('web/_settlement_row.html.twig', {s: entry.settlement}) }}
+                            {% else %}
+                            {% set e = entry.expense %}
                             <tr id="e{{ e.id }}" class="{{ e.id == (highlight ?? 0) ? 'is-new' }}">
                                 <td class="num muted">
                                     <form method="post" action="{{ path('web_expense_date', {id: e.id}) }}" class="inline">
@@ -233,6 +238,7 @@
                                     </form>
                                 </td>
                             </tr>
+                            {% endif %}
                         {% endfor %}
                         </tbody>
                     </table>
@@ -240,29 +246,6 @@
                 {% endif %}
             </section>
 
-            {% if d.settlements is not empty %}
-                <section class="block">
-                    <div class="block__head"><h2>{{ 'Переводы'|trans }}</h2></div>
-                    <table class="ledger">
-                        <tbody>
-                        {% for s in d.settlements %}
-                            <tr>
-                                <td class="num muted">{{ s.settledAt|date('d.m') }}</td>
-                                <td><span class="pname">{{ avatar(s.fromId, s.fromName) }}{{ s.fromName }}</span> → <span class="pname">{{ avatar(s.toId, s.toName) }}{{ s.toName }}</span>{% if s.note %} <span class="note">{{ s.note }}</span>{% endif %}</td>
-                                <td class="r num">{{ s.amount|money }}</td>
-                                <td class="r">
-                                    <form method="post" action="{{ path('web_settlement_delete', {id: s.id}) }}" class="inline"
-                                          onsubmit="return confirm({{ 'Удалить перевод?'|trans|json_encode }})">
-                                        <input type="hidden" name="back" value="{{ d.period.key }}">
-                                        <button class="link link--danger" type="submit">{{ 'удалить'|trans }}</button>
-                                    </form>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                        </tbody>
-                    </table>
-                </section>
-            {% endif %}
         </div>
 
         <aside class="layout__side">
@@ -371,6 +354,23 @@
                            placeholder="{{ '2500 руб'|trans }}">
                     {% if settleError is defined and settleError %}<p class="error" role="alert">{{ settleError|message }}</p>{% endif %}
                     <button class="button button--quiet" type="submit">{{ 'Записать перевод'|trans }}</button>
+                </form>
+
+                <form class="block" method="post" action="{{ path('web_debt_add') }}">
+                    <h2>{{ 'Долг'|trans }}</h2>
+                    <input type="hidden" name="back" value="{{ d.period.key }}">
+                    <label class="label" for="debt-debtor">{{ 'Кто должен'|trans }}</label>
+                    <select id="debt-debtor" class="input" name="debtor">
+                        {% for p in d.participants %}
+                            <option value="{{ p.id }}" {{ (debtorId ?? payerId) ~ '' == p.id ~ '' ? 'selected' }}>{{ p.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <label class="label" for="debt-amount">{{ 'Сколько и за что'|trans }}</label>
+                    <input id="debt-amount" class="input" name="amount" required maxlength="100" autocomplete="off"
+                           value="{{ debtAmount ?? '' }}" placeholder="{{ '40000 билеты'|trans }}">
+                    <p class="hint">{{ 'Если один заплатил за общее больше своей доли. Долг попадёт в баланс, но не в траты.'|trans }}</p>
+                    {% if debtError is defined and debtError %}<p class="error" role="alert">{{ debtError|message }}</p>{% endif %}
+                    <button class="button button--quiet" type="submit">{{ 'Записать долг'|trans }}</button>
                 </form>
             {% endif %}
 

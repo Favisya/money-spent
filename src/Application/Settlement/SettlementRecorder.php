@@ -28,6 +28,7 @@ final readonly class SettlementRecorder
         ?string $note,
         string $uuid,
         ?Participant $to = null,
+        SettlementKind $kind = SettlementKind::Transfer,
     ): RecordedSettlement {
         if (!$amount->isPositive()) {
             throw new UserError('Сумма перевода должна быть больше нуля.');
@@ -47,6 +48,7 @@ final readonly class SettlementRecorder
             $this->rates->find($amount->currency, $settledAt),
             $settledAt,
             $note,
+            $kind,
         );
 
         $this->settlements->insert($draft);

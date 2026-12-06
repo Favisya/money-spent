@@ -284,6 +284,8 @@ form.block .button { margin-top: 0.85rem; }
     padding: 0 0.45rem;
     margin-left: 0.35rem;
 }
+/* a transfer or debt inside the expense list */
+.ledger__settlement .tag { margin-left: 0; color: var(--accent); border-color: currentColor; }
 .row-date td { color: var(--muted); font-size: 0.85rem; background: var(--bg); }
 .row-error td { font-size: 0.88rem; }
 .empty { padding: 1.25rem 0 0.5rem; }

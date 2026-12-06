@@ -214,11 +214,13 @@ final class WebAppTest extends KernelTestCase
         $this->post('/expenses', ['text' => '17000 продукты', 'payer' => $this->anna]);
         $this->post('/expenses', ['text' => '25 eur netflix', 'payer' => $this->boris, 'whose' => 'payer_only']);
         $this->post('/settlements', ['from' => $this->boris, 'amount' => '2000']);
+        $this->post('/debts', ['debtor' => $this->anna, 'amount' => '3000 taxi']);
         $this->post('/recurring', ['text' => '25 eur netflix', 'payer' => $this->anna, 'day' => 20]);
 
         $expected = [
             '/' => ['November 2026', 'New expense', 'Expenses <span', 'Groceries', 'Subscriptions', 'Total for the month',
-                'Борис’s own', 'Nov', 'Last 12 months', 'Transfers', 'Delete this expense?'],
+                'Борис’s own', 'Nov', 'Last 12 months', 'balance only', 'Delete this expense?',
+                'Record debt', 'Delete this debt?', 'Who owes'],
             '/analytics'    => ['Where the money goes', 'Shared', 'Groceries', 'Mon', 'Sun', 'Largest expenses'],
             '/categories'   => ['Keywords', 'value="Groceries"', 'Utilities', 'Fuel', 'Other', 'default'],
             '/currencies'   => ['Words for the entry line', 'main', 'Hide', 'Currency'],
@@ -488,9 +490,54 @@ final class WebAppTest extends KernelTestCase
         $this->people();
         $this->post('/expenses', ['text' => '17000 продукты', 'payer' => $this->anna]);
 
-        $settled = $this->post('/settlements', ['from' => $this->boris, 'amount' => '8500']);
+        $settled = $this->post('/settlements', ['from' => $this->boris, 'amount' => '8500 за продукты']);
         self::assertSame(302, $settled->getStatusCode());
-        self::assertStringContainsString('Никто никому не должен', (string) $this->get('/')->getContent());
+
+        $page = (string) $this->get('/')->getContent();
+        self::assertStringContainsString('Никто никому не должен', $page);
+        self::assertMatchesRegularExpression('/id="s\d+" class="ledger__settlement">.*Перевод.*за продукты/su', $page);
+        self::assertMatchesRegularExpression('/<h2>Траты <span class="muted num">1</su', $page);
+        self::assertStringContainsString(
+            'ledger__settlement',
+            (string) $this->get('/?who=c' . $this->boris)->getContent(),
+        );
+        self::assertStringNotContainsString('ledger__settlement', (string) $this->get('/?who=shared')->getContent());
+
+        // A month with only a transfer still shows it.
+        $this->post('/settlements', ['from' => $this->anna, 'amount' => '100 05.10']);
+        $october = (string) $this->get('/?m=2026-10')->getContent();
+        self::assertStringContainsString('ledger__settlement', $october);
+        self::assertStringNotContainsString('В этом месяце ничего не записано', $october);
+    }
+
+    public function testDebtMovesTheBalanceButNotSpending(): void
+    {
+        $this->people();
+
+        // Tickets for 160 000 together: Борис paid 40 000, Анна 120 000, so Борис still owes Анна 40 000.
+        $owed = $this->post('/debts', ['debtor' => $this->boris, 'amount' => '40000 билеты', 'back' => '2026-11']);
+        self::assertSame('/?m=2026-11&ok=owed', $owed->headers->get('Location'));
+
+        $page = (string) $this->get('/?m=2026-11')->getContent();
+        self::assertMatchesRegularExpression('/Борис<\/strong><\/span> должен\(на\)\s*<span[^>]*>.*Анна/su', $page);
+        self::assertMatchesRegularExpression('/id="s\d+" class="ledger__settlement">.*Долг.*билеты/su', $page);
+        self::assertStringContainsString('только баланс', $page);
+        self::assertSame(
+            ['kind' => 'debt', 'from_id' => $this->anna, 'to_id' => $this->boris, 'amount_base_minor' => 40000],
+            $this->db->fetchAssociative('SELECT kind, from_id, to_id, amount_base_minor FROM settlement'),
+        );
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM expense'));
+
+        $this->post('/settlements', ['from' => $this->boris, 'amount' => '40000']);
+        self::assertStringContainsString(
+            'Никто никому не должен',
+            (string) $this->get('/?m=2026-11')->getContent(),
+        );
+
+        $wrong = $this->post('/debts', ['debtor' => $this->boris, 'amount' => '0 билеты']);
+        self::assertSame(422, $wrong->getStatusCode());
+        self::assertStringContainsString('value="0 билеты"', (string) $wrong->getContent());
+        self::assertSame(422, $this->post('/debts', ['debtor' => 999, 'amount' => '100'])->getStatusCode());
     }
 
     public function testWhoseExpenseIsChosenAndChanged(): void
@@ -1006,12 +1053,14 @@ final class WebAppTest extends KernelTestCase
         $this->post('/expenses', ['text' => '17000 продукты ашан', 'payer' => $this->boris]);
         $this->post('/expenses', ['text' => '500 кофе', 'payer' => $this->anna]);
         $this->post('/settlements', ['from' => $this->boris, 'amount' => '2000']);
+        $this->post('/debts', ['debtor' => $this->anna, 'amount' => '3000 такси']);
 
         $next = $this->events($first['cursor']);
         self::assertSame(
             [
                 ['title' => "Борис: 17\u{00A0}000 AMD", 'body' => 'Продукты · ашан'],
                 ['title' => "Борис перевод(ит) 2\u{00A0}000 AMD", 'body' => '→ Анна'],
+                ['title' => "Анна должен(на) Борис 3\u{00A0}000 AMD", 'body' => 'Долг · такси'],
             ],
             array_map(
                 static fn (array $event): array => ['title' => $event['title'], 'body' => $event['body']],
