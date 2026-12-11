@@ -1,33 +1,76 @@
-# Money spent — shared expenses for two
+<div align="center">
 
-[Русская версия](README.ru.md)
+<img src="docs/screenshots/overview.png" alt="Money Spent: the month overview with the balance, expenses, a transfer and a debt" width="900">
 
-Two people record what they spend with one short line, such as `17000 groceries` or `18,5 eur chatgpt 10.11`. They
-can do it in a native macOS app, in the browser at `http://localhost:8080`, or through a Telegram bot. Every amount is
-converted to AMD at the Central Bank of Armenia rate for the day of the expense. The app keeps:
+<br>
 
-- monthly totals and charts;
-- who owes whom;
-- shared and personal spending;
-- recurring payments.
+[![Release](https://img.shields.io/github/v/release/Favisya/money-spent?style=flat-square&color=34c759)](https://github.com/Favisya/money-spent/releases/latest)
+![Platform](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?style=flat-square&logo=apple)
+![PHP](https://img.shields.io/badge/PHP-8.5-777bb4?style=flat-square&logo=php&logoColor=white)
+![Symfony](https://img.shields.io/badge/Symfony-8.1-000000?style=flat-square&logo=symfony)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169e1?style=flat-square&logo=postgresql&logoColor=white)
 
-It can also import an old phone note and export a month as PDF or CSV. The interface is in English and Russian.
+**Shared expenses for two: one line per expense, any currency, and always clear who owes whom.**<br>
+A native macOS app with PHP and PostgreSQL inside. No Docker, no account, no cloud.
 
-Stack: PHP 8.5, Symfony 8.1, Doctrine DBAL 4 without the ORM (DoctrineBundle 3, MigrationsBundle 4), PostgreSQL 16,
-Symfony Messenger + Scheduler, Symfony Translation and Intl, PHPUnit 13, PHPStan level 8, php-cs-fixer (PSR-12).
+[**Download**](https://github.com/Favisya/money-spent/releases/latest) · [Features](#features) · [Screenshots](#screenshots) · [Build](#building-the-app) · [Русский](README.ru.md)
 
-## macOS app (no Docker)
+</div>
 
-Open `build/Traty-1.0.0.dmg`, drag the app to Applications and start it. The bundle carries:
+---
 
-- PHP 8.5;
-- PostgreSQL 16;
-- the web app itself.
+## Why
 
-Data lives in `~/Library/Application Support/MoneySpent`: the database, logs, and `secrets.json` (mode 0600) with a
-random database password and `APP_SECRET`. To open the folder, use the app menu → Open data folder.
+We live together, pay for things in turn and in different currencies, and used to keep it all in a phone note.
+Money Spent keeps the same habit, one short line such as `17000 groceries` or `18,5 eur chatgpt 10.11`,
+and turns it into month totals, charts and a single answer to "who owes whom, and how much".
 
-To rebuild, you need Xcode Command Line Tools, Homebrew `php` and `postgresql@16`, and composer:
+## Features
+
+- ✍️ **One line per expense.** Amount, currency, category, date and note, in Russian or English words: `9700 delivery yesterday`, `700 coffee personal`.
+- 💱 **Any currency.** Every amount is converted to AMD at the Central Bank of Armenia rate for the day of the expense. The header switches all totals to EUR, RUB or USD.
+- ⚖️ **Who owes whom.** One balance line at the top. Transfers and debts ("Anna owes Max 40 000 for concert tickets") sit in the month list next to expenses and never count as spending.
+- 👥 **Shared and personal.** Shared, the payer's own, for the other person, or "both, half each".
+- 📊 **Analytics.** Who paid -> whose expense -> category flows, a chord diagram, monthly columns, a calendar and the largest expenses, drawn on the server as SVG.
+- 🧾 **Receipts.** Drop a receipt photo or several delivery-app screenshots. Claude or GPT lists the items, or Claude Code / Codex already signed in on your Mac, with no API key.
+- 🎯 **Budgets and forecast.** A monthly limit per category, a month-end forecast at the current pace, unusual expenses marked, and an AI review of the month.
+- 🔁 **Recurring payments.** Rent and subscriptions write themselves on their day; payments typed by hand every month are suggested as recurring.
+- 🖥️ **Two Macs, one ledger.** The second Mac connects over the home network with a one-time code and gets native notifications about new entries.
+- 🤖 **Telegram bot** (optional), **PDF and CSV export**, and an interface in **English and Russian**.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/analytics.png" alt="Analytics: totals by owner, the who paid, whose expense and category flows" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/recurring.png" alt="Recurring expenses: rent paid by both, half each, and a subscription" width="900">
+</p>
+
+All screenshots use made-up demo data.
+
+## Install
+
+1. Download **`Traty-1.0.0.dmg`** from the [latest release](https://github.com/Favisya/money-spent/releases/latest).
+2. Open it, drag **Траты** to Applications and start it.
+3. Add the two people on the first screen and write the first expense.
+
+The app carries PHP 8.5, PostgreSQL 16 and the web app itself. Data lives in
+`~/Library/Application Support/MoneySpent`: the database, logs, and `secrets.json` (mode 0600) with a random
+database password and `APP_SECRET`. The app menu has **Open data folder**.
+
+> [!NOTE]
+> The build is ad hoc signed and not notarized, so on first launch macOS says it cannot check the app.
+> Right-click the app, choose **Open**, then **Open** again. The build is for Apple Silicon.
+
+On launch the app starts PostgreSQL on a random `127.0.0.1` port with a password, runs the migrations, and starts
+`php -S` and the scheduler worker. It stops everything on quit. The app follows the macOS language (Russian or
+English); the pages also have their own RU / EN switch.
+
+## Building the app
+
+You need Xcode Command Line Tools, Homebrew `php` and `postgresql@16`, and composer:
 
 ```bash
 make app
@@ -41,24 +84,14 @@ What `packaging/macos/build.sh` does:
 - builds the Swift WKWebView wrapper;
 - signs everything ad hoc.
 
-On launch the wrapper:
+The result is `build/Traty-1.0.0.dmg`, built for the architecture of the build machine.
 
-- starts PostgreSQL on a random `127.0.0.1` port with a password;
-- runs the migrations;
-- starts `php -S` and the scheduler worker.
-
-It stops everything on quit. The wrapper follows the macOS language (Russian or English). The pages start in the
-same language and have their own RU / EN switch.
-
-The build is not notarized. It opens right away on the Mac that built it. On another Mac, macOS asks for confirmation
-on first launch (right click → Open). It is built for the architecture of the build machine (Apple Silicon).
-
-### Sharing with a second Mac
+## Sharing with a second Mac
 
 1. On your Mac choose **Allow connections** in the app menu. The app then listens to the home network on port 8765 and
    announces itself over Bonjour. If macOS asks whether to accept incoming connections, allow it. If the firewall is on
    and no question appears, the **Sharing** page shows the two `socketfilterfw` commands to run; repeat them after
-   every reinstall. Then open **Sharing → Show code** for the second person.
+   every reinstall. Then open **Sharing -> Show code** for the second person.
 2. On the second Mac:
    - install the app from the same `.dmg`;
    - choose your Mac from the list on first launch, or type `http://name.local:8765`;
@@ -111,7 +144,7 @@ revoked there. Traffic on the network is not encrypted, so turn sharing on at ho
 - **Entry line.** Choose who paid: one person, or **both, half each**. Choose what to record: an expense, or a transfer
   to the other participant or to someone else. Choose whose expense it is: shared, the payer's own, or for the other
   person.
-- **Month list.** Every row is edited in place, and the record keeps its id:
+- **Month list.** Expenses, transfers and debts by date. Every expense row is edited in place, and the record keeps its id:
   - date;
   - amount and currency, with the base amount recalculated at the rate for that day;
   - category, payer and whose expense;
@@ -124,14 +157,16 @@ revoked there. Traffic on the network is not encrypted, so turn sharing on at ho
   - categories;
   - participants (paid / share);
   - 12-month chart;
-  - transfer form.
+  - transfer form;
+  - debt form: who owes the other and how much, for example when one paid more than their share of something bought
+    together. A debt moves the balance like a loan and is not spending.
 - **Export:** PDF and CSV buttons, and month switching.
 
 ### Other pages
 
 | Page | What it has |
 |---|---|
-| Analytics `/analytics` | Periods: a month, 3, 6 or 12 months, all time, or custom. Filter by all, shared, or each person's own. Charts, drawn on the server as SVG with no libraries: shared vs personal, payer → owner → category flows, a chord diagram of whose money ↔ categories, a category donut, monthly columns, a category × month table, a calendar, weekdays, the largest expenses and the most frequent places from notes. Purchases from receipts: what is bought most often and how often, groups of goods (dairy, sweets and snacks, alcohol and so on) with the ones growing against the same length of time before, prices per kg, litre or piece over time and the cheapest shop, delivery and service fees, shops by visits and average receipt. Positions saved before products were labelled get labelled with one button. The AI month review writes a short summary of what grew and what could be cut, through the provider chosen in AI settings, and keeps it. |
+| Analytics `/analytics` | Periods: a month, 3, 6 or 12 months, all time, or custom. Filter by all, shared, or each person's own. Charts, drawn on the server as SVG with no libraries: shared vs personal, payer -> owner -> category flows, a chord diagram of whose money <-> categories, a category donut, monthly columns, a category by month table, a calendar, weekdays, the largest expenses and the most frequent places from notes. Purchases from receipts: what is bought most often and how often, groups of goods (dairy, sweets and snacks, alcohol and so on) with the ones growing against the same length of time before, prices per kg, litre or piece over time and the cheapest shop, delivery and service fees, shops by visits and average receipt. Positions saved before products were labelled get labelled with one button. The AI month review writes a short summary of what grew and what could be cut, through the provider chosen in AI settings, and keeps it. |
 | Purchases `/purchases` | Drop a receipt photo (HEIC from an iPhone is converted to JPEG in the browser) or type a list such as `milk 2 l 1200`. Claude or GPT lists the items: name, quantity in pcs, kg, g, l or ml, unit price and line amount, discounts as negative lines, item names in the page language. You fix, remove and add lines in a table, and saving records one "Groceries" expense for the sum of the items, linked to the receipt (the overview row shows a "receipt" link). Later edits record the expense again; deleting the receipt deletes its expense. The photo is kept with the receipt. Without AI a receipt can be filled in by hand. |
 | AI settings `/settings/ai` | Main Mac only. Which model reads receipts, Claude (Anthropic SDK, `claude-opus-5-5` by default, with the server-side fallback model on a refusal) or GPT (`openai-php/client`, Responses API, `gpt-5.1` by default), the model name, and the API key. Keys are encrypted with libsodium under `APP_SECRET` and shown only by their last 4 characters; API receipts are billed at API rates. Without a key: Claude Code or Codex installed on this Mac and signed in to a Claude or ChatGPT subscription. They run headless (`claude -p` with no tools or MCP servers, `codex exec` in a read-only sandbox) in a throwaway folder, without the app's environment variables. Item names come in the page language; foreign-language receipts are translated. |
 | Recurring `/recurring` | Subscriptions and anything that repeats monthly. Each row is edited in place: day of month (31 means the last day), category, note, payer (one person or both, half each), amount and currency, and whose expense it is. Pause and delete. The expense is written on its day: the worker checks hourly, and the app also checks at launch. Missed months are filled in, and a month can't be written twice (the UUID comes from the id and the month). The ↻ button on the overview makes any expense recurring. Payments that repeat monthly but are typed in by hand (same category and note, about the same amount and day, in consecutive months) are suggested with a button to make them recurring. |
@@ -156,13 +191,13 @@ The entry line understands Russian and English words at the same time, whatever 
 | Message | Result |
 |---|---|
 | `17000 groceries` / `17000 продукты` | 17,000 AMD, Groceries, today, shared |
-| `18,5 eur chatgpt 10.11` | 18.50 EUR → AMD at the rate of 10 November, Subscriptions |
+| `18,5 eur chatgpt 10.11` | 18.50 EUR -> AMD at the rate of 10 November, Subscriptions |
 | `9700 delivery curry yesterday` | yesterday's date, note "curry" |
 | `700 coffee personal` / `700 кофе лично` | the payer's own expense, no debt |
 | `3000 flowers her` / `3000 цветы ей` | entirely for the other person |
-| `$12.99 icloud`, `40 usd`, `50 лари` | any shown currency → AMD at the bank rate |
+| `$12.99 icloud`, `40 usd`, `50 лари` | any shown currency -> AMD at the bank rate |
 | `alice sent 5000`, `алиса скинула 5000` | a transfer between the two: lowers the debt |
-| `sent mom 10000` | a transfer to someone else: the sender's own expense in Transfers, note "→ mom" |
+| `sent mom 10000` | a transfer to someone else: the sender's own expense in Transfers, note "-> mom" |
 | `-2500 rub from alice` | a refund: a negative amount lowers totals and debt |
 
 - **Amount.** The first number. The decimal separator is `,` or `.`. The currency goes after the number as a separate
@@ -211,7 +246,7 @@ src/Application     use cases: recording expenses and transfers, inline edits, r
 src/Infrastructure  DBAL repositories (Query Builder), cb.am and cbr.ru rate sources, ISO currency data,
                     Telegram HTTP client.
 src/Bot             update parsing, command and button routing, reply texts.
-src/Web             the web app: controllers, overview builder, analytics, chart layouts (chords, Sankey, donut —
+src/Web             the web app: controllers, overview builder, analytics, chart layouts (chords, Sankey, donut -
                     pure geometry), PDF (dompdf), language, request protection.
 translations        English texts; the keys are the Russian source strings, so a missing translation shows Russian.
 packaging/macos     the .app/.dmg build: Swift wrapper (en/ru), bundled PHP and PostgreSQL, php.ini, router for php -S.
